@@ -1,5 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+//! 定义各 AI 命令行提供方及其支持的能力。
+
+/// 两端共用的额度查询参数，避免将 usage 作为聊天提示词发送。
+pub const AGY_USAGE_ARGS: [&str; 2] = ["usage", "--json"];
+
+/// 检查 agy --help 的标准输出和错误输出，返回是否列出独立的 usage 子命令。
+pub fn agy_supports_usage(stdout: &str, stderr: &str) -> bool {
+    stdout
+        .lines()
+        .chain(stderr.lines())
+        .any(|line| line.split_whitespace().next() == Some("usage"))
+}
 
 /// An AI CLI the assistant can run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -299,6 +311,17 @@ pub const UNKNOWN: &str = "Something went wrong";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agy_usage_requires_a_dedicated_subcommand() {
+        let help = "Available subcommands:\n  usage           Show account quota usage";
+        assert!(agy_supports_usage("", help));
+        assert!(agy_supports_usage(help, ""));
+        assert!(!agy_supports_usage(
+            "Usage of agy:\n  --print  Show usage",
+            ""
+        ));
+    }
 
     #[test]
     fn pictures_go_only_to_the_ais_that_read_them() {

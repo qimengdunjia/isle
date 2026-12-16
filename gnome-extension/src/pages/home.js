@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+// 构建首页卡片并更新各模块的摘要。
 
 import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
@@ -618,7 +619,7 @@ export const HomePage = GObject.registerClass({
                 const head = new St.BoxLayout({style_class: 'isle-home-usage-line'});
                 head.add_child(mark(plan.id, 14));
                 head.add_child(line(plan.name, 'isle-home-row-title', {x_expand: true}));
-                head.add_child(label(`${plan.percent}%`, `isle-home-row-figure ${plan.level}`));
+                head.add_child(label(tr`${plan.percent}% used`, `isle-home-row-figure ${plan.level}`));
                 const limit = new St.BoxLayout({...VERTICAL, style_class: 'isle-home-usage-limit'});
                 limit.add_child(head);
                 limit.add_child(new Bar(plan.share, plan.level, plan.accent));

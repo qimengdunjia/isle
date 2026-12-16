@@ -918,13 +918,11 @@ limits, read with `opencode` or Go's usage API and its key; Qwen Code shows a To
 5-hour, weekly and monthly quota, read with the Bailian CLI (`bl`) when Qwen Code's settings point at one. Both
 are read every 5 minutes at most, every 15 after a failure. Without `bl`, or signed out of it, Qwen Code's card
 says how to sign in: with `bl auth login --oauth`, the sign-in `bl` renews by itself (one made with `--console`
-runs out after a day). Antigravity (off by default) is a card for each of its pools agy lists for the plan: Gemini,
-Claude and GPT, and Argon, named so, with "Antigravity" as the plan and its logo; agy says what is left, the
-card what is used, as on every card. It is read with `agy --print /usage` only when the page opens, at most
+runs out after a day). Antigravity (off by default) shows one Gemini card with the percentage used
+for the 5-hour and weekly windows. It is read with `agy usage --json` only when the page opens, at most
 every 30 minutes. Turned on but not readable now (signed out, agy not installed, the assistant off), its card
 stays and says why, and its numbers come back by themselves; Settings → AI Usage keeps listing a plan that was
-turned on while it is signed out, saying so. With every plan on the page it is one plan, "Antigravity", with a limit for each pool: the
-one of the pool's windows most used, named with it ("Gemini 5h", "Claude/GPT wk"). Settings → AI Usage → Layout
+turned on while it is signed out, saying so. Settings → AI Usage → Layout
 says how more than one plan shows; one plan always shows as the first:
 
 - **One at a time** (the default): the plan's logo, name and plan, when it was read, then up to three

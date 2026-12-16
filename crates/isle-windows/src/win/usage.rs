@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+//! 在 Windows 后台调用各 AI 服务并发布额度更新。
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -45,9 +46,9 @@ pub const MESSAGE: u32 = WM_APP + 12;
 /// While the screen is locked, it looks whether it still is this often (Windows tells only windows that ask, and
 /// this thread has none): unlocked, what came due meanwhile is read.
 const LOCK_LOOK: Duration = Duration::from_secs(60);
-/// `agy --print /usage` takes at most this long, `agy --version` this (agy.rs's USAGE_TIMEOUT, VERSION_TIMEOUT).
+/// `agy usage --json` takes at most this long, `agy --help` this (agy.rs's USAGE_TIMEOUT, HELP_TIMEOUT).
 const AGY_TIMEOUT: Duration = Duration::from_secs(30);
-const AGY_VERSION_TIMEOUT: Duration = Duration::from_secs(10);
+const AGY_HELP_TIMEOUT: Duration = Duration::from_secs(10);
 /// A usage alert shows this long (REMINDER_DURATION in alerts.js).
 const ALERT_MS: u32 = 8000;
 /// Within this long, a reset is said by its time alone (alerts.js's `usage`: later today or tomorrow morning).
@@ -154,7 +155,7 @@ fn run(window: Window, inbox: Receiver<Work>, shared: Arc<Mutex<Shared>>, dir: P
         window,
         shared,
         published: Usage::default(),
-        version: None,
+        usage_support: None,
         agy_refused,
     };
     let mut config: Option<Config> = None;
@@ -209,9 +210,8 @@ struct WinIo {
     shared: Arc<Mutex<Shared>>,
     /// What the island was given last: the same again sends nothing.
     published: Usage,
-    /// The agy last asked its version, its modification time, and whether it reads `/usage` (asked again only when
-    /// it changes: updated, or another one).
-    version: Option<(PathBuf, Option<SystemTime>, bool)>,
+    /// 缓存程序路径、修改时间和子命令支持状态。
+    usage_support: Option<(PathBuf, Option<SystemTime>, bool)>,
     /// When the user's own agy had last run as agy said it is signed out (`usage::agy_may_ask`), kept on disk.
     agy_refused: Option<i64>,
 }
@@ -229,14 +229,14 @@ impl WinIo {
         serde_json::from_str(&reply.body).map_err(|_| Failure::Busy)
     }
 
-    /// Whether this agy reads `/usage` instead of starting a turn, from `agy --version` once per installed agy.
-    fn agy_version_ok(&mut self, launch: &ai::Launch) -> Result<(), AgyError> {
+    /// 检查 launch 指向的 agy 是否提供独立额度命令，缺少时返回升级提示。
+    fn ensure_usage_support(&mut self, launch: &ai::Launch) -> Result<(), AgyError> {
         // The script for one Node runs, else the program.
         let program = launch.before.first().unwrap_or(&launch.program);
         let modified = std::fs::metadata(program)
             .and_then(|meta| meta.modified())
             .ok();
-        if let Some((path, when, ok)) = &self.version
+        if let Some((path, when, ok)) = &self.usage_support
             && path == program
             && *when == modified
         {
@@ -246,18 +246,18 @@ impl WinIo {
                 Err(AgyError::NeedsUpdate)
             };
         }
-        // A version that could not be read says nothing: it is asked again next time.
+        // Help that could not be read says nothing: it is asked again next time.
         let said = hidden(
             launch,
-            &["--version"],
+            &["--help"],
             &agy_folder(),
-            AGY_VERSION_TIMEOUT,
+            AGY_HELP_TIMEOUT,
             usage::agy_signing_in,
         )
         .filter(|out| out.success)
         .ok_or(AgyError::Busy)?;
-        let ok = usage::agy_supports_usage(&said.stdout);
-        self.version = Some((program.to_path_buf(), modified, ok));
+        let ok = isle_assistant::provider::agy_supports_usage(&said.stdout, &said.stderr);
+        self.usage_support = Some((program.to_path_buf(), modified, ok));
         if ok {
             Ok(())
         } else {
@@ -326,29 +326,21 @@ impl Io for WinIo {
         agy_program().is_some()
     }
 
-    /// What `agy --print /usage` says (agy 1.1.11 and newer answer from the quota, starting no model turn and spending
-    /// none of it): run hidden in Isle's home for agy, at most 30 seconds, then it and all it started are ended.
+    /// 在隔离目录中后台执行 agy usage --json，返回额度数据或读取错误。
     fn agy_usage(&mut self) -> Result<Value, AgyError> {
         let program = agy_program().ok_or(AgyError::Busy)?;
         let ran = usage::agy_last_ran(&self.homes.user);
         if !usage::agy_may_ask(ran, self.agy_refused) {
             return Err(AgyError::SignIn);
         }
-        // Its home first: agy is started in it, its version too (a first start found it missing, and failed).
+        // Its home first: agy is started in it, its help check too (a first start found it missing, and failed).
         let folder = agy_folder();
         std::fs::create_dir_all(&folder).map_err(|_| AgyError::Busy)?;
-        self.agy_version_ok(&program)?;
+        self.ensure_usage_support(&program)?;
         usage::share_agy_sign_in(&self.homes.user, &folder);
         let out = hidden(
             &program,
-            &[
-                "--print",
-                "/usage",
-                "--output-format",
-                "json",
-                "--log-file",
-                "NUL",
-            ],
+            &isle_assistant::provider::AGY_USAGE_ARGS,
             &folder,
             AGY_TIMEOUT,
             usage::agy_signing_in,

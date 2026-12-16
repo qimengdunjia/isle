@@ -591,7 +591,7 @@
     <key name="usage-agy" type="b">
       <default>false</default>
       <summary>Show Antigravity's usage</summary>
-      <description>Its limits, read with the official agy (agy --print /usage, which spends no quota) only when the Usage page opens, at most every 30 minutes. Needs agy 1.1.11 or newer and the AI assistant on.</description>
+      <description>Its limits, read with the official agy (agy usage --json, which spends no quota) only when the Usage page opens, at most every 30 minutes. Needs agy with the usage command and the AI assistant on.</description>
     </key>
     <key name="usage-grok" type="b">
       <default>true</default>

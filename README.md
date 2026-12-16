@@ -499,10 +499,9 @@ waits longer each time. It never signs in or refreshes a sign-in itself, and
 with usage turned off it asks nothing at all. When ChatGPT can't be asked
 (offline, or Codex's sign-in ran out), its numbers come from Codex's own
 logs, as of your last use of Codex. Antigravity's come from the official
-`agy --print /usage` (agy 1.1.11 or newer), which spends none of your quota,
+`agy usage --json`, which spends none of your quota,
 asked only when you open the Usage page and at most every 30 minutes: one
-card for each of its limits (Gemini, Claude and GPT, Argon), showing what is
-used, where agy shows what is left.
+card showing the percentage used for Gemini’s 5-hour and weekly limits.
 
 **OpenCode** shows the 5-hour, weekly and monthly Go limits, including Go Plus and Go Teams.
 It uses the local OpenCode 2 CLI and Console sign-in, or the [Go usage API](https://opencode.ai/docs/console/go/#usage)

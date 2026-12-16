@@ -1756,7 +1756,7 @@ function usageProviders(settings) {
         signedOut('usage-grok', 'Grok', 'Grok');
     if (agySignedIn()) {
         providers.push({key: 'usage-agy', title: 'Antigravity',
-            subtitle: tr('Its Gemini, Claude and GPT, and Argon limits, read with agy when the Usage page opens, at most every 30 minutes')});
+            subtitle: tr('Gemini 5-hour and weekly usage, refreshed at most every 30 minutes when the Usage page opens')});
     } else {
         signedOut('usage-agy', 'Antigravity', 'Antigravity (agy)');
     }

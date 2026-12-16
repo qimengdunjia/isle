@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+//! 管理 Antigravity 会话、登录状态和额度查询。
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -76,30 +77,30 @@ pub fn signed_in() -> bool {
 
 // Antigravity's plan usage (Settings → AI Usage → Antigravity, off by default), after @naufalgholib's work (#32).
 
-/// `--print /usage` takes at most this long (3 seconds as a rule, more on a slow network); then agy and all it
+/// `usage --json` takes at most this long (3 seconds as a rule, more on a slow network); then agy and all it
 /// started are killed.
 const USAGE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-/// `agy --version` takes at most this long; it is asked once per installed agy.
-const VERSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// 读取 agy 帮助信息的超时时间。
+const HELP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Why agy's usage could not be read: it picks the note shown and when to try again (see usage.rs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UsageError {
-    /// Older than 1.1.11, where `/usage` would have started a model turn: never asked.
+    /// 当前 agy 未列出独立的 usage 子命令。
     NeedsUpdate,
     SignIn,
     Offline,
     Busy,
 }
 
-/// The agy last asked for its version, its modification time, and whether it reads `/usage`.
-type VersionCheck = (PathBuf, Option<std::time::SystemTime>, bool);
+/// 缓存程序路径、修改时间和子命令支持状态。
+type UsageCheck = (PathBuf, Option<std::time::SystemTime>, bool);
 
-/// agy is asked its version again only when it changes (updated, or another one).
-static VERSION_OK: std::sync::LazyLock<Mutex<Option<VersionCheck>>> =
+/// 仅在程序变更后重新检查。
+static USAGE_SUPPORT: std::sync::LazyLock<Mutex<Option<UsageCheck>>> =
     std::sync::LazyLock::new(|| Mutex::new(None));
 
-/// The usage `agy --print /usage` reports for the user's sign-in, as its JSON, read in Isle's home for agy.
+/// 在 Isle 的隔离目录中调用 program，返回当前账号的额度 JSON 或读取错误。
 pub async fn usage(program: &Path) -> Result<Value, UsageError> {
     let user = dirs::home_dir();
     if let Some(user) = &user {
@@ -115,19 +116,12 @@ pub async fn usage(program: &Path) -> Result<Value, UsageError> {
 
 /// `usage`, with agy's home at `home`.
 async fn usage_in(program: &Path, home: &Path) -> Result<Value, UsageError> {
-    version_supports_usage(program, home).await?;
+    ensure_usage_support(program, home).await?;
     std::fs::create_dir_all(home).map_err(|_| UsageError::Busy)?;
     write_hooks(home).map_err(|_| UsageError::Busy)?;
     let mut command = isolated(program, home);
     command
-        .args([
-            "--print",
-            "/usage",
-            "--output-format",
-            "json",
-            "--log-file",
-            "/dev/null",
-        ])
+        .args(isle_assistant::provider::AGY_USAGE_ARGS)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let child = child::spawn(&mut command).map_err(|_| UsageError::Busy)?;
@@ -153,32 +147,13 @@ fn isolated(program: &Path, home: &Path) -> Command {
     command
 }
 
-/// Whether `agy --version` ("1.4.12", "agy 1.4.12") is 1.1.11 or newer, where `--print /usage` reads the quota
-/// instead of starting a turn.
-pub fn supports_usage(version: &str) -> bool {
-    let token = version
-        .split_whitespace()
-        .map(|word| word.trim_start_matches(['v', 'V']))
-        .find(|word| word.bytes().next().is_some_and(|b| b.is_ascii_digit()))
-        .unwrap_or_default();
-    let mut parts = token.split('.');
-    let (Some(major), Some(minor), Some(patch)) = (
-        parts.next().and_then(|s| s.parse::<u32>().ok()),
-        parts.next().and_then(|s| s.parse::<u32>().ok()),
-        parts.next().and_then(|s| s.parse::<u32>().ok()),
-    ) else {
-        return false;
-    };
-    parts.next().is_none() && (major, minor, patch) >= (1, 1, 11)
-}
-
-/// Whether this agy reads `/usage` instead of starting a turn, from `agy --version` once per installed agy.
-async fn version_supports_usage(program: &Path, home: &Path) -> Result<(), UsageError> {
+/// 按程序路径和修改时间缓存帮助信息检查，返回是否可安全查询额度。
+async fn ensure_usage_support(program: &Path, home: &Path) -> Result<(), UsageError> {
     let modified = std::fs::metadata(program)
         .and_then(|meta| meta.modified())
         .ok();
     {
-        let asked = VERSION_OK
+        let asked = USAGE_SUPPORT
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some((path, when, ok)) = asked.as_ref()
@@ -192,10 +167,10 @@ async fn version_supports_usage(program: &Path, home: &Path) -> Result<(), Usage
             };
         }
     }
-    // A version that could not be read says nothing: it is asked again next time.
-    let version = version_of(program, home).await.ok_or(UsageError::Busy)?;
-    let ok = supports_usage(&version);
-    *VERSION_OK
+    let ok = check_usage_support(program, home)
+        .await
+        .ok_or(UsageError::Busy)?;
+    *USAGE_SUPPORT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) =
         Some((program.to_path_buf(), modified, ok));
@@ -206,28 +181,22 @@ async fn version_supports_usage(program: &Path, home: &Path) -> Result<(), Usage
     }
 }
 
-/// What `agy --version` says, if it answers in time.
-async fn version_of(program: &Path, home: &Path) -> Option<String> {
+/// 在隔离目录 home 中读取 program 的帮助，执行失败或超时返回 None。
+async fn check_usage_support(program: &Path, home: &Path) -> Option<bool> {
     std::fs::create_dir_all(home).ok()?;
     let mut command = isolated(program, home);
     command
-        .arg("--version")
+        .arg("--help")
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let mut child = child::spawn(&mut command).ok()?;
-    tokio::time::timeout(VERSION_TIMEOUT, async {
-        let mut version = String::new();
-        child
-            .stdout
-            .take()?
-            .read_to_string(&mut version)
-            .await
-            .ok()?;
-        let status = child.wait().await.ok()?;
-        status.success().then_some(version)
-    })
-    .await
-    .ok()?
+        .stderr(Stdio::piped());
+    let child = child::spawn(&mut command).ok()?;
+    let (stdout, stderr, status) = tokio::time::timeout(HELP_TIMEOUT, read_all(child))
+        .await
+        .ok()?
+        .ok()?;
+    status
+        .success()
+        .then(|| isle_assistant::provider::agy_supports_usage(&stdout, &stderr))
 }
 
 /// All of agy's output and how it ended, both pipes read at once (it would block on a full one otherwise).
@@ -615,20 +584,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_agy_1_1_11_and_newer_reads_usage() {
-        // Before 1.1.11, `--print /usage` started a model turn.
-        assert!(!supports_usage("1.1.10"));
-        assert!(!supports_usage("1.1.11-rc.1"));
-        assert!(supports_usage("1.1.11"));
-        assert!(supports_usage("1.5.14"));
-        assert!(supports_usage("agy 1.4.12"));
-        assert!(supports_usage("v1.4.12"));
-        assert!(!supports_usage(""));
-        assert!(!supports_usage("1.1"));
-        assert!(!supports_usage("1.2.0.1"));
-    }
-
-    #[test]
     fn tells_why_reading_usage_failed() {
         let reported = serde_json::json!({"status": "SUCCESS", "command": {"name": "usage"}});
         let text = reported.to_string();
@@ -691,13 +646,13 @@ mod tests {
     async fn an_old_agy_is_never_asked_for_its_usage() {
         let (read, root) = fake_agy_usage(
             "old",
-            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 1.1.10; exit 0; fi\ntouch \"$HOME/asked\"\n",
+            "#!/bin/sh\nif [ \"$1\" = --help ]; then echo models; exit 0; fi\ntouch \"$HOME/asked\"\n",
         )
         .await;
         assert_eq!(read, Err(UsageError::NeedsUpdate));
         assert!(
             !root.join("home/asked").exists(),
-            "an old agy was asked for /usage"
+            "an old agy was asked for usage"
         );
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -709,8 +664,8 @@ mod tests {
             r#"#!/bin/sh
 [ "$PWD" = "$HOME" ] && [ "$AGY_CLI_DISABLE_AUTO_UPDATE" = 1 ] || exit 2
 [ -z "${XDG_CONFIG_HOME+x}${XDG_DATA_HOME+x}${XDG_STATE_HOME+x}${XDG_CACHE_HOME+x}" ] || exit 3
-if [ "$1" = --version ]; then echo 'agy 1.5.14'; exit 0; fi
-[ "$1 $2" = "--print /usage" ] && grep -q isle-guard .agents/hooks.json || exit 4
+if [ "$1" = --help ]; then echo '  usage  Show account quota usage' >&2; exit 0; fi
+[ "$*" = "usage --json" ] && grep -q isle-guard .agents/hooks.json || exit 4
 echo '{"status":"SUCCESS","command":{"name":"usage"}}'
 "#,
         )

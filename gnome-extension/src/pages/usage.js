@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+// 显示 AI 套餐的已用比例和重置倒计时。
 
 import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
@@ -23,21 +24,6 @@ const ACCENTS = Palette.AI;
 const own = id => id.split('-')[0];
 const FALLBACK = Palette.BLUE;
 
-/** With every plan on the page, Antigravity's pools as one plan: a limit for each pool, the one most used of its
- * windows, named short enough for a column ("Gemini 5h", "Claude/GPT wk"); one at a time. */
-function grouped(providers) {
-    const pools = providers.filter(provider => own(provider.id) === 'agy' && provider.windows.length);
-    if (pools.length < 2)
-        return providers;
-    const windows = pools.map(pool => {
-        const most = pool.windows.reduce((a, b) => (b.percent > a.percent ? b : a));
-        const window = {'5 hours': tr('5h'), 'Week': tr('wk'), 'Day': tr('day')}[most.label] ?? most.label;
-        return {...most, label: `${pool.name.replace(' and ', '/')} ${window}`};
-    });
-    const merged = {...pools[0], name: 'Antigravity', plan: '', windows};
-    return providers.filter(provider => !pools.includes(provider) || provider === pools[0])
-        .map(provider => (provider === pools[0] ? merged : provider));
-}
 /** With every provider on the page: its width for a provider's name in a row (px), the most limits each shows, and
  * the page height from which three providers still have room for when each limit resets. */
 const NAME_WIDTH = 104;
@@ -149,10 +135,10 @@ class UsagePage extends Page {
     _providers() {
         if (!this._settings.get_boolean('usage-enabled'))
             return [];
-        // Antigravity's pools ("agy-argon") go with it, in the order isled gives them. OpenCode and Qwen Code go as
-        // soon as their switch is off, before isled reads again.
+        // 与旧版服务共用时也隐藏 Gemini 以外的 Antigravity 分组。
         const place = id => (this._order.indexOf(own(id)) + 1) || this._order.length + 1;
         return (this.daemon.state.usage?.providers ?? [])
+            .filter(({id}) => !id.startsWith('agy-'))
             .filter(({id}) => (id !== 'opencode' && id !== 'qwen') || this._settings.get_boolean(`usage-${id}`))
             .sort((a, b) => place(a.id) - place(b.id));
     }
@@ -160,7 +146,7 @@ class UsagePage extends Page {
     /** For Home's card, each plan in this page's order with its most used limit: `{id, name, share, level, accent}`,
      * coloured as this page colours it. */
     summary() {
-        return grouped(this._providers()).filter(provider => provider.windows.length).map(provider => {
+        return this._providers().filter(provider => provider.windows.length).map(provider => {
             const most = provider.windows.reduce((a, b) => (b.percent > a.percent ? b : a));
             const shown = Math.round(Math.max(0, Math.min(100, most.percent)));
             return {id: provider.id, name: provider.name, share: shown / 100, percent: shown,
@@ -238,7 +224,7 @@ class UsagePage extends Page {
             this._resetLabels = [];
             this._stamp = null;
             if (together)
-                this._card.add_child(this._layout === 'rows' ? this._rows(grouped(providers)) : this._columns(grouped(providers)));
+                this._card.add_child(this._layout === 'rows' ? this._rows(providers) : this._columns(providers));
             else if (providers[index])
                 this._card.add_child(this._content(providers[index]));
             this._updateDots(together ? 0 : providers.length, index);
@@ -473,7 +459,7 @@ class UsagePage extends Page {
             this._resetLabels.push([reset, resetsAt, !single]);
         if (reset && where !== 'row-roomy')
             line.add_child(reset);
-        line.add_child(label(`${shown}%`, `isle-usage-percent ${level}${single ? '' : ' small'}`));
+        line.add_child(label(tr`${shown}% used`, `isle-usage-percent ${level}${single ? '' : ' small'}`));
         limit.add_child(line);
 
         const bar = new Bar(used / 100, level, accent);

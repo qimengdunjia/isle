@@ -307,8 +307,8 @@ ten minutes, at most every two when refreshed; offline, again within a
 minute; backing off after the server fails; never refreshing the sign-in);
 ChatGPT's from `chatgpt.com/backend-api/wham/usage` with Codex's sign-in (as
 often as Claude's; when that fails, from Codex's own logs); Antigravity's
-from the official `agy --print /usage` (agy 1.1.11 and newer, which spends no
-quota), only on `Refresh` and then at most every 30 minutes (5 after a failed
+from the official `agy usage --json` (which spends no quota), only on
+`Refresh` and then at most every 30 minutes (5 after a failed
 read, which is first tried again by itself 20 seconds, a minute and three
 minutes on); its last numbers are kept in `usage-agy.json` and shown until
 read again. Turned off, nothing runs.
@@ -317,7 +317,7 @@ read again. Turned off, nothing runs.
 |---|---|---|
 | `SetConfig(s config)` | | `{enabled, claude, codex, grok, agy, assistant, warn, critical}`, from Settings; off until set. `agy` is off unless sent. `assistant` false: a plan seen here starts no AI to list its models, and Antigravity is not asked. |
 | `Refresh()` | | The page opened: reads again now (Claude at most every two minutes, Antigravity every 30). |
-| `Usage` | `s` | `{providers: [{id, name, plan, windows: [{label, percent, resets_at_ms}], updated_ms, note}]}`; a provider not signed in is left out. Antigravity is a card per pool agy lists: `agy` (Gemini), `agy-claude-gpt`, `agy-argon`, each with plan `Antigravity`. |
+| `Usage` | `s` | `{providers: [{id, name, plan, windows: [{label, percent, resets_at_ms}], updated_ms, note}]}`; a provider not signed in is left out. Antigravity reports one `agy` card with plan `Gemini` and the 5-hour and weekly percentages used. |
 | `Alert` (signal) | `ssdx` | `(provider, window, percent, resets_at_ms)`: a limit passed the warning or the critical share, once per window. |
 
 ## io.github.zickrian.isle.Agents1

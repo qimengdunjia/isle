@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+//! 处理 Windows 端的 AI 额度数据、用量卡片和提醒。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -149,7 +150,7 @@ impl Failure {
 /// Why agy's usage could not be read: it picks the note shown and when to try again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgyError {
-    /// Older than 1.1.11, where `/usage` would have started a model turn: never asked.
+    /// 当前 agy 未列出独立的 usage 子命令。
     NeedsUpdate,
     SignIn,
     Offline,
@@ -183,7 +184,7 @@ pub trait Io {
     fn read_codex_live(&mut self) -> Option<Provider>;
     /// Whether agy is installed and signed in: nothing is asked of it otherwise.
     fn agy_ready(&self) -> bool;
-    /// What `agy --print /usage` answers.
+    /// What `agy usage --json` answers.
     fn agy_usage(&mut self) -> Result<Value, AgyError>;
     /// Shows `usage` now, before a slow read finishes (Antigravity's).
     fn publish(&mut self, usage: &Usage);
@@ -937,7 +938,7 @@ fn window_label(minutes: i64) -> String {
     }
 }
 
-/// Antigravity's limits, as one `agy --print /usage` answers: a card for each pool it lists for the plan (Gemini,
+/// Antigravity's limits, as one `agy usage --json` answers: a card for each pool it lists for the plan (Gemini,
 /// Claude and GPT, Argon), each with its 5-hour and weekly windows.
 pub fn agy_cards(response: &Value, now: i64) -> Result<Vec<Provider>, AgyError> {
     let groups = response["command"]["data"]["groups"]
@@ -1022,7 +1023,7 @@ fn agy_window(bucket: &Value) -> Option<Window> {
 /// run with no arguments).
 pub fn agy_note(why: AgyError) -> &'static str {
     match why {
-        AgyError::NeedsUpdate => "Update Antigravity (agy) to 1.1.11 or newer",
+        AgyError::NeedsUpdate => "Update Antigravity (agy) to a version with the usage command",
         AgyError::SignIn => "Run agy in a terminal to sign in to Antigravity",
         AgyError::Offline => "Offline; open this page again in a few minutes",
         AgyError::Busy => "Antigravity didn’t answer; open this page again in a few minutes",
@@ -1167,25 +1168,6 @@ pub fn agy_answer(stdout: &str, stderr: &str, success: bool) -> Result<Value, Ag
         return Err(AgyError::Offline);
     }
     Err(AgyError::Busy)
-}
-
-/// Whether `agy --version` ("1.4.12", "agy 1.4.12") is 1.1.11 or newer, where `--print /usage` reads the quota
-/// instead of starting a turn.
-pub fn agy_supports_usage(version: &str) -> bool {
-    let token = version
-        .split_whitespace()
-        .map(|word| word.trim_start_matches(['v', 'V']))
-        .find(|word| word.bytes().next().is_some_and(|b| b.is_ascii_digit()))
-        .unwrap_or_default();
-    let mut parts = token.split('.');
-    let (Some(major), Some(minor), Some(patch)) = (
-        parts.next().and_then(|s| s.parse::<u32>().ok()),
-        parts.next().and_then(|s| s.parse::<u32>().ok()),
-        parts.next().and_then(|s| s.parse::<u32>().ok()),
-    ) else {
-        return false;
-    };
-    parts.next().is_none() && (major, minor, patch) >= (1, 1, 11)
 }
 
 /// The first value under `key`, at any depth.
@@ -1720,7 +1702,7 @@ mod tests {
     }
 
     #[test]
-    fn agy_answers_and_versions() {
+    fn agy_answers_and_retry_delays() {
         assert!(agy_answer(r#"{"status":"SUCCESS"}"#, "", true).is_ok());
         assert_eq!(
             agy_answer("", "Error: not logged in", false),
@@ -1731,10 +1713,6 @@ mod tests {
             Err(AgyError::Offline)
         );
         assert_eq!(agy_answer("garbage", "", true), Err(AgyError::Busy));
-        assert!(agy_supports_usage("agy 1.4.12"));
-        assert!(agy_supports_usage("v1.1.11"));
-        assert!(!agy_supports_usage("1.1.10"));
-        assert!(!agy_supports_usage("1.2"));
         assert_eq!(agy_wait_after(Ok(())), AGY_AT_MOST);
         assert_eq!(agy_wait_after(Err(AgyError::Busy)), AGY_AFTER_FAILURE);
         assert_eq!(agy_wait_after(Err(AgyError::SignIn)), AGY_AFTER_FAILURE);

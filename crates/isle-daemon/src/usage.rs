@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+//! 读取并缓存各 AI 服务的额度，生成用量卡片和提醒。
 
 mod opencode;
 mod qwen;
@@ -494,7 +495,7 @@ pub async fn run(iface: InterfaceRef<UsageService>, refresh: Arc<Notify>) {
             // now keeps them, saying why they are old, rather than the kept ones hiding why.
             if !agy_loaded {
                 agy_loaded = true;
-                agy = agy_store.load();
+                agy = gemini_cards(agy_store.load());
             }
             let retry = agy_retry.is_some_and(|at| Instant::now() >= at);
             let due = asked_agy.is_none_or(|at| at.elapsed() >= agy_wait);
@@ -765,8 +766,8 @@ fn marks_passed(
             if level > alerted.get(&key).copied().unwrap_or(0) {
                 alerted.insert(key, level);
                 // "Antigravity Gemini": the pool's name alone would read as another AI.
-                let name = if provider.id.starts_with("agy") {
-                    format!("Antigravity {}", provider.name)
+                let name = if provider.id == "agy" {
+                    format!("{} {}", provider.name, provider.plan)
                 } else {
                     provider.name.clone()
                 };
@@ -1061,47 +1062,49 @@ fn grok_period(kind: &str) -> String {
     }
 }
 
-/// Antigravity's limits, as one `agy --print /usage` answers: a card for each pool it lists for the plan (Gemini,
-/// Claude and GPT, Argon), each with its 5-hour and weekly windows. After @naufalgholib's work (#32).
+/// 从新数据或旧缓存中选取 Gemini 的两个用量窗口，按 5 小时、周的顺序返回。
+fn gemini_cards(cards: Vec<Provider>) -> Vec<Provider> {
+    let Some(mut card) = cards.into_iter().find(|card| card.id == "agy") else {
+        return Vec::new();
+    };
+    card.windows
+        .retain(|w| matches!(w.label.as_str(), "5 hours" | "Week"));
+    card.windows.sort_by_key(|w| w.label != "5 hours");
+    card.windows.dedup_by(|a, b| a.label == b.label);
+    if card.windows.is_empty() {
+        return Vec::new();
+    }
+    card.name = "Antigravity".into();
+    card.plan = "Gemini".into();
+    vec![card]
+}
+
+/// 解析 agy usage --json 的响应，以 now 标记更新时间，缺少有效 Gemini 用量时返回错误。
 fn agy_cards(response: &Value, now: i64) -> Result<Vec<Provider>, AgyUsageError> {
     let groups = response["command"]["data"]["groups"]
         .as_array()
         .ok_or(AgyUsageError::Busy)?;
-    let mut pools: [(&str, &str, Vec<Window>); 3] = [
-        ("agy", "Gemini", Vec::new()),
-        ("agy-claude-gpt", "Claude and GPT", Vec::new()),
-        ("agy-argon", "Argon", Vec::new()),
-    ];
-    for group in groups {
-        if let (Some(pool), Some(buckets)) = (agy_pool(group), group["buckets"].as_array()) {
-            pools[pool].2.extend(buckets.iter().filter_map(agy_window));
-        }
-    }
-    let cards: Vec<Provider> = pools
-        .into_iter()
-        .filter(|(_, _, windows)| !windows.is_empty())
-        .map(|(id, name, mut windows)| {
-            // agy lists the week first; the 5-hour session goes above it, as on the other cards.
-            windows.sort_by_key(|window| window.label != "5 hours");
-            Provider {
-                id: id.into(),
-                name: name.into(),
-                plan: "Antigravity".into(),
-                windows,
-                updated_ms: now,
-                ..Provider::default()
-            }
-        })
+    let windows = groups
+        .iter()
+        .filter(|group| is_gemini(group))
+        .filter_map(|group| group["buckets"].as_array())
+        .flatten()
+        .filter_map(agy_window)
         .collect();
+    let cards = gemini_cards(vec![Provider {
+        id: "agy".into(),
+        windows,
+        updated_ms: now,
+        ..Provider::default()
+    }]);
     if cards.is_empty() {
         return Err(AgyUsageError::Busy);
     }
     Ok(cards)
 }
 
-/// The pool a group of agy's limits belongs to (an index into `agy_cards`' pools), from its name and its
-/// buckets' ids ("gemini-5h", "3p-weekly", "gemini-argon-wtu-weekly").
-fn agy_pool(group: &Value) -> Option<usize> {
+/// 根据分组名称和额度标识判断是否属于 Gemini，排除独立的 Argon 额度。
+fn is_gemini(group: &Value) -> bool {
     let name = group["name"]
         .as_str()
         .unwrap_or_default()
@@ -1114,29 +1117,24 @@ fn agy_pool(group: &Value) -> Option<usize> {
             .filter_map(|bucket| bucket["id"].as_str())
             .any(|id| id.starts_with(prefix))
     };
-    if name.contains("argon") || starts("gemini-argon") {
-        Some(2)
-    } else if name.contains("claude") || name.contains("gpt") || starts("3p-") {
-        Some(1)
-    } else if name.contains("gemini") || starts("gemini-") {
-        Some(0)
-    } else {
-        None
-    }
+    !name.contains("argon")
+        && !starts("gemini-argon")
+        && !name.contains("claude")
+        && !name.contains("gpt")
+        && !starts("3p-")
+        && (name.contains("gemini") || starts("gemini-"))
 }
 
-/// One of agy's buckets as a window: agy says what is left, Isle shows what is used, as on every card.
+/// 将 agy 的剩余比例转换为已用百分比，忽略无效数据和其他周期。
 fn agy_window(bucket: &Value) -> Option<Window> {
     let remaining = bucket["remaining_fraction"].as_f64()?;
     if !(0.0..=1.0).contains(&remaining) {
         return None;
     }
-    let label = match bucket["window"].as_str().unwrap_or_default() {
+    let label = match bucket["window"].as_str()? {
         "5h" => "5 hours".to_owned(),
         "weekly" => "Week".to_owned(),
-        "daily" => "Day".to_owned(),
-        "" => "Limit".to_owned(),
-        other => title_case(other),
+        _ => return None,
     };
     Some(Window {
         label,
@@ -1148,7 +1146,9 @@ fn agy_window(bucket: &Value) -> Option<Window> {
 /// What Antigravity's card says when its numbers could not be read.
 fn agy_note(why: AgyUsageError) -> &'static str {
     match why {
-        AgyUsageError::NeedsUpdate => "Update Antigravity (agy) to 1.1.11 or newer",
+        AgyUsageError::NeedsUpdate => {
+            "Update Antigravity (agy) to a version with the usage command"
+        }
         AgyUsageError::SignIn => "Sign in again with Antigravity",
         AgyUsageError::Offline => "Offline; open this page again in a few minutes",
         AgyUsageError::Busy => "Antigravity didn’t answer; open this page again in a few minutes",
@@ -1440,8 +1440,34 @@ mod tests {
     }
 
     #[test]
-    fn reads_antigravitys_pools_as_agy_lists_them() {
-        // As agy 1.5.14 answers `--print /usage --output-format json`, with some of each limit used.
+    fn old_agy_cache_only_shows_gemini_usage() {
+        let cards = gemini_cards(vec![
+            Provider {
+                id: "agy-claude-gpt".into(),
+                ..Provider::default()
+            },
+            Provider {
+                id: "agy".into(),
+                windows: ["Week", "Day", "5 hours", "Week"]
+                    .map(|label| Window {
+                        label: label.into(),
+                        percent: 29.0,
+                        resets_at_ms: 0,
+                    })
+                    .to_vec(),
+                ..Provider::default()
+            },
+        ]);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].windows.len(), 2);
+        assert_eq!(cards[0].windows[0].label, "5 hours");
+        assert_eq!(cards[0].windows[0].percent, 29.0);
+        assert_eq!(cards[0].windows[1].label, "Week");
+    }
+
+    #[test]
+    fn reads_only_gemini_usage_from_antigravity() {
+        // As agy 1.5.32 answers `usage --json`, with some of each limit used.
         let response = serde_json::json!({"status": "SUCCESS", "command": {"name": "usage", "data": {
             "description": "For paid Pro plans, Argon quota is separate.",
             "groups": [
@@ -1452,14 +1478,13 @@ mod tests {
                     {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 0.5, "reset_time": "2026-11-29T03:51:45Z"},
                     {"id": "3p-5h", "window": "5h", "remaining_fraction": 0.1, "reset_time": "2026-11-22T08:51:45Z"}]},
                 {"name": "Gemini 4 Argon", "buckets": [
-                    {"id": "gemini-argon-wtu-weekly", "window": "weekly", "remaining_fraction": 2, "reset_time": ""}]}]}}});
+                    {"id": "gemini-argon-wtu-weekly", "window": "weekly", "remaining_fraction": 0.1, "reset_time": ""}]}]}}});
         let cards = agy_cards(&response, 42).unwrap();
         let ids: Vec<&str> = cards.iter().map(|c| c.id.as_str()).collect();
-        // Argon's only bucket is no real share: no card for it.
-        assert_eq!(ids, ["agy", "agy-claude-gpt"]);
+        assert_eq!(ids, ["agy"]);
         assert_eq!(
             (cards[0].name.as_str(), cards[0].plan.as_str()),
-            ("Gemini", "Antigravity")
+            ("Antigravity", "Gemini")
         );
         // Used, not left; the 5-hour session first; no plan guessed from agy's words.
         let gemini: Vec<(&str, f64)> = cards[0]
@@ -1468,8 +1493,7 @@ mod tests {
             .map(|w| (w.label.as_str(), w.percent))
             .collect();
         assert_eq!(gemini, [("5 hours", 0.0), ("Week", 25.0)]);
-        assert_eq!(cards[1].windows[0].label, "5 hours");
-        assert!((cards[1].windows[0].percent - 90.0).abs() < 1e-9);
+
         assert_eq!(cards[0].windows[1].resets_at_ms, 1_795_924_305_000);
         assert_eq!(cards[0].updated_ms, 42);
         // Nothing it knows: no cards.
