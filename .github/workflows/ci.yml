@@ -1,3 +1,4 @@
+# 检查各平台的构建、扩展状态逻辑与发布包。
 name: CI
 
 on:
@@ -124,6 +125,8 @@ jobs:
           npx eslint
       - name: Tests of the parts that need no GNOME Shell
         run: node --experimental-default-type=module --test tests/extension/*.test.js
+      - name: Test desktop agent session tracking
+        run: python3 -B tests/extension/test_agent_activity.py
       - name: Check the settings schema, and the tests that need GLib
         run: |
           sudo rm -f /var/lib/man-db/auto-update

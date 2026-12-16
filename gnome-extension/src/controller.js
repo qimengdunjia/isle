@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+// 协调灵动岛各视图、状态源与交互。
 
 import {tr} from './i18n.js';
 import Clutter from 'gi://Clutter';
@@ -205,7 +206,7 @@ export class Controller {
         // Before any view shows a time: 24 or 12 hours, or as GNOME's clock (Settings → Appearance → Clock).
         Format.setClockFormat(this._settings.get_string('clock-format'), this._settings.get_boolean('clock-meridiem'),
             this._settings.get_string('clock-seconds'));
-        this._daemon = new Daemon();
+        this._daemon = new Daemon(this._settings);
         // Heard once everything listening is built (see `_connectAll`).
         this._daemon.hold();
         this._timeouts = new Map();

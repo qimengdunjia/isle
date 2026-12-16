@@ -1,3 +1,4 @@
+<!-- Isle 各平台的交互与显示规范。 -->
 # Isle product spec
 
 The single source of truth for how the island looks and behaves. Code that
@@ -1048,6 +1049,17 @@ computer slept through is dropped once the event has started (the one at the
 start a minute after it). Between alarms the wait sleeps (naps of at most 30
 seconds, so a computer waking from sleep is caught); nothing polls.
 
+**Live agent status (GNOME).** Settings → Alerts → Live agent status has independent
+switches for ChatGPT / Codex and Antigravity. The closed island shows up to three
+app badges, with waiting sessions first, even when the app has focus. Blue rings
+rotate during work, amber means a question or approval is pending, green marks
+completion, white a stop and red a reported failure. One running turn shows elapsed
+time. The label counts sessions in the leading state when several share it.
+The Notifications page lists each session separately, hiding project names during
+screen sharing. Its live rows are independent of unread notifications and Clear.
+Finished turns stay for 15 seconds and yield the closed island to active turns.
+After 30 minutes of silence a stale turn drops out without a success notification.
+
 **AI agents.** Claude Code and Codex are connected as soon as Isle finds
 them (installed later too), once announced by an alert; Settings → AI Usage
 → AI Agents turns each off. Connecting adds Isle's hooks to the agent's own
@@ -1204,6 +1216,9 @@ hovering opens the Notifications page.
   of their own that is killed whole; transcribing uses at most half the cores. A command the user ran
   is followed by reading its log 2.5 times a second, only while it runs. An agent's hook waiting for
   an answer sleeps on D-Bus. The files tray's helper quits 20 seconds after the tray closes.
+- The GNOME session watcher checks local file metadata once a second, reads changed
+  records in a separate process and publishes only changed snapshots. Locking the
+  screen or disabling both sources stops it. Only visible running badges animate.
 - The bot in the closed island is drawn once and moves only while the assistant works.
 - Animations run on the display's frame clock only while a spring moves.
 - Home asks for nothing while closed: its cards listen and read only while it shows. Then the music card's seekbar

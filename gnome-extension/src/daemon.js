@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+// 汇总 D-Bus 消息与本地会话状态，向所有显示器发布变化。
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import * as Signals from 'resource:///org/gnome/shell/misc/signals.js';
 
+import {AgentActivity} from './agentActivity.js';
 import {assistantState, conversation} from './actionRules.js';
 
 const BUS_NAME = 'io.github.zickrian.isle.Daemon';
@@ -184,8 +186,8 @@ const CHECKED = {assistant: assistantState, chat: conversation};
 // Signals: `changed` (key) when `state[key]` is new; `appeared` (interface), `running-changed` and `assistant-lost`
 // (a request in flight dies) as isled comes and goes; isled's own signals, renamed in `_onSignal`.
 export class Daemon extends Signals.EventEmitter {
-    /** Makes a proxy per interface and starts isled if needed. */
-    constructor() {
+    /** 从 settings 获取各应用开关，初始化本地状态源与 D-Bus 代理。 */
+    constructor(settings) {
         super();
         /** Parsed state; a key is `null` until the daemon has reported it. */
         this.state = {};
@@ -206,6 +208,10 @@ export class Daemon extends Signals.EventEmitter {
         this._nameWatch = Gio.bus_watch_name(Gio.BusType.SESSION, BUS_NAME, Gio.BusNameWatcherFlags.NONE,
             () => this._setRunning(true), () => this._setRunning(false));
         this.start();
+        this._activity = new AgentActivity(settings, rows => {
+            this.state.agentSessions = rows;
+            this.emit('changed', 'agentSessions');
+        });
     }
 
     /** Called by the bus name watcher. */
@@ -213,6 +219,8 @@ export class Daemon extends Signals.EventEmitter {
         if (running === this.running)
             return;
         this.running = running;
+        if (!running)
+            this._activity.clearApprovals();
         this.emit('running-changed');
     }
 
@@ -345,11 +353,15 @@ export class Daemon extends Signals.EventEmitter {
             this.emit('model-switched', ...args);
             break;
         case 'Withdrawn':
+            this._activity.approval(args[0], null);
             this.emit('agent-withdrawn', args[0]);
             break;
         case 'Asking':
             try {
-                this.emit('agent-asking', JSON.parse(args[0]));
+                const request = JSON.parse(args[0]);
+                if (request.provider === 'codex')
+                    this._activity.approval(request.id, request.session);
+                this.emit('agent-asking', request);
             } catch (e) {
                 console.warn(`Isle: invalid permission request: ${e.message}`);
             }
@@ -373,6 +385,8 @@ export class Daemon extends Signals.EventEmitter {
 
     /** Calls `method` on interface `name`. Failures are logged, not thrown, as callers can rarely do better. */
     call(name, method, ...args) {
+        if (name === 'agents' && method === 'Resolve')
+            this._activity.approval(args[0], null);
         return this.attempt(name, method, ...args).then(({result}) => result);
     }
 
@@ -444,6 +458,7 @@ export class Daemon extends Signals.EventEmitter {
     /** Cancels pending calls and drops the proxies. */
     destroy() {
         this._destroyed = true;
+        this._activity.destroy();
         // Tell no one about changes made while tearing down.
         this.disconnectAll();
         this._cancellable.cancel();

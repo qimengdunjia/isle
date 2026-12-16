@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- GNOME 灵动岛的用户设置及默认值。 -->
 <schemalist>
   <schema id="org.gnome.shell.extensions.isle" path="/org/gnome/shell/extensions/isle/">
     <key name="top-bar-style" type="s">
@@ -304,6 +305,14 @@
       <default>false</default>
       <summary>Clear app usage once</summary>
       <description>Settings asks the island to forget the app usage; the island resets this to false when it has.</description>
+    </key>
+    <key name="agent-activity-codex" type="b">
+      <default>true</default>
+      <summary>Show live ChatGPT and Codex agent sessions</summary>
+    </key>
+    <key name="agent-activity-agy" type="b">
+      <default>true</default>
+      <summary>Show live Antigravity agent sessions</summary>
     </key>
     <key name="agent-alerts-claude" type="b">
       <default>true</default>

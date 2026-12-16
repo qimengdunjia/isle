@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+// 通知页显示实时会话及系统通知，共用滚动与隐私保护。
 
 import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
@@ -64,6 +65,8 @@ class NotificationsPage extends Page {
         ];
         // Built when first warmed up or shown (see `warmUp`): a card per notification, newest first.
         this._rows = new Map();
+        this._activity = []; // 会话行不参与通知的清除、已读和历史记录。
+        this.watch(['agentSessions'], () => this._onListChanged({seen: false}));
         this._rowsWanted = ROWS_AT_ONCE;
         this._seenOnUpdate = true;
         this._stale = true;
@@ -73,12 +76,12 @@ class NotificationsPage extends Page {
 
     /** Unseen notifications make it the page to open on. */
     get relevant() {
-        return this._center.hasUnseen;
+        return this._center.hasUnseen || Boolean(this.daemon.state.agentSessions?.length);
     }
 
     /** How many notifications there are to show: the taller page grows by them (see `tallPageHeight`). */
     get cards() {
-        return this._center.notifications.length;
+        return this._center.notifications.length + (this.daemon.state.agentSessions?.length ?? 0);
     }
 
     /** Unseen ones put a dot on the tab. */
@@ -263,6 +266,7 @@ class NotificationsPage extends Page {
         // Newest first, a card each, as a list to scroll; a card whose notification changed is made again.
         if (notifications.length <= ROWS_AT_ONCE)
             this._rowsWanted = ROWS_AT_ONCE;
+        this._showAgents();
         const wanted = notifications.slice(0, this._rowsWanted);
         for (const [notification, row] of this._rows) {
             if (!this._shows(row, notification))
@@ -271,7 +275,8 @@ class NotificationsPage extends Page {
         const {remove, add} = listChanges([...this._rows.keys()], wanted);
         remove.forEach(notification => this._dropRow(notification));
         const made = new Set(add);
-        wanted.forEach((notification, index) => {
+        wanted.forEach((notification, position) => {
+            const index = position + this._activity.length;
             if (made.has(notification)) {
                 const row = this._row(notification);
                 this._rows.set(notification, row);
@@ -284,13 +289,55 @@ class NotificationsPage extends Page {
             if (!made.has(notification))
                 time.text = Format.ago(datetime);
         });
-        this._empty.visible = notifications.length === 0;
-        this._scroll.visible = notifications.length > 0;
+        this._empty.visible = !this.cards;
+        this._scroll.visible = this.cards > 0;
         this._snapToRows();
 
         // Seen while open: no unread dot for something already on screen.
         if (this.active && seen)
             this._center.acknowledgeAll();
+    }
+
+    /** 每个会话占一行。共享屏幕时隐藏项目名，始终不展示对话正文。 */
+    _showAgents() {
+        const rows = this.daemon.state.agentSessions ?? [];
+        if (this._shownSessions === rows && this._shownSharing === this._sharing)
+            return;
+        this._shownSessions = rows;
+        this._shownSharing = this._sharing;
+        for (const {actor} of this._activity)
+            actor.destroy();
+        this._activity = rows.map((row, index) => {
+            const actor = new St.BoxLayout({style_class: 'isle-notification-row isle-notification', x_expand: true});
+            actor.add_child(notificationBadge(icon(row.icon)));
+            const name = this._sharing || !row.project ? row.name : `${row.name} · ${row.project}`;
+            const title = label(name, 'isle-notification-title', {x_expand: true});
+            title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            actor.add_child(title);
+            const status = label(row.text, 'isle-notification-title');
+            status.style = `color: rgb(${row.color.map(c => Math.round(c * 255)).join(', ')});`;
+            actor.add_child(status);
+            const time = row.state === 'working' ? label('', 'isle-notification-time') : null;
+            if (time)
+                actor.add_child(time);
+            this._list.insert_child_at_index(actor, index);
+            return {actor, row, time};
+        });
+        this._tickAgents();
+    }
+
+    /** 页面可见时只刷新各运行会话的时长，不打断滚动。 */
+    _tickAgents() {
+        this.cancel('agents');
+        let ticking = false;
+        for (const {row, time} of this._activity) {
+            if (time) {
+                time.text = Format.duration(Math.floor(Date.now() / 1000) * 1000 - row.since * 1000);
+                ticking = true;
+            }
+        }
+        if (ticking && this.active)
+            this.later('agents', 1000, () => this._tickAgents());
     }
 
     /** Removes `notification`'s card. */
@@ -449,6 +496,7 @@ class NotificationsPage extends Page {
     /** Opening the page counts as seeing them all. */
     onActivate() {
         this._center.acknowledgeAll();
+        this._tickAgents();
         // Rebuilt only if something came or went while it was closed; else just the times move on.
         if (this._stale)
             this._update();

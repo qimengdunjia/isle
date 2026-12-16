@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+// 收起的灵动岛，按两侧活动内容计算宽度并保持时钟居中。
 
 import {tr} from './i18n.js';
 import Clutter from 'gi://Clutter';
@@ -9,6 +10,7 @@ import Pango from 'gi://Pango';
 import PangoCairo from 'gi://PangoCairo';
 import St from 'gi://St';
 
+import {compactAgents} from './agentRules.js';
 import {paletteFor} from './bot.js';
 import {BotIcon} from './botIcon.js';
 import {cssLength, displayScale, iconSize, onUiScale, px, uiScale} from './compat.js';
@@ -175,7 +177,16 @@ export const CompactView = GObject.registerClass({
         // centred in a square as big as the cover at the island's end, so a round one is concentric with it.
         this._left = new St.Bin({style_class: 'isle-compact-slot isle-compact-start', x_expand: false, y_align: Clutter.ActorAlign.CENTER});
         this._lead = new St.Bin({x_expand: true, x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.CENTER});
-        this._left.child = this._lead;
+        this._startBox = new St.BoxLayout({style_class: 'isle-compact-trail', x_align: Clutter.ActorAlign.START});
+        this._left.child = this._startBox;
+        this._startBox.add_child(this._lead);
+        this._agentMarks = new St.BoxLayout({style_class: 'isle-compact-agents', visible: false,
+            y_align: Clutter.ActorAlign.CENTER});
+        this._startBox.add_child(this._agentMarks);
+        this._agentRings = []; // 只旋转外圈，应用标识保持正向。
+        this._agentLabel = new St.Label({style_class: 'isle-compact-countdown', visible: false,
+            y_align: Clutter.ActorAlign.CENTER});
+        this._agentLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         // The timer: a ring filling as its phase runs, alone (nothing on the right) or beside the privacy dots.
         this._ring = new Ring({size: 20, lineWidth: 3});
         this._art = new Art({size: 24, radius: 6});
@@ -238,6 +249,7 @@ export const CompactView = GObject.registerClass({
             y_align: Clutter.ActorAlign.CENTER});
         this._rightSide.child = this._trail;
         this._right = new St.Bin({x_expand: false, y_align: Clutter.ActorAlign.CENTER});
+        this._trail.add_child(this._agentLabel);
         this._trail.add_child(this._right);
         this._privacyDots = new PrivacyDots();
         this._trail.add_child(this._privacyDots);
@@ -278,7 +290,9 @@ export const CompactView = GObject.registerClass({
         row.add_child(this._tertiary);
 
         this._daemonChanged = daemon.connect('changed', (_daemon, key) => {
-            if (['nowPlaying', 'pomodoro', 'share'].includes(key))
+            if (key === 'agentSessions')
+                this._showAgents();
+            else if (['nowPlaying', 'pomodoro', 'share'].includes(key))
                 this._refresh();
         });
         this._settingsChanged = settings.connect('changed::privacy-indicators', () => this._refresh());
@@ -294,6 +308,7 @@ export const CompactView = GObject.registerClass({
         this.connect('notify::mapped', () => {
             this._syncBars();
             this._tickRecording();
+            this._syncAgents();
             this._refreshRing();
             // Measure what could not be off the stage: the sides and the centre.
             if (this.mapped)
@@ -301,6 +316,7 @@ export const CompactView = GObject.registerClass({
         });
         this._tickClock();
         this._stopClock = watchClock(() => this._tickClock());
+        this._showAgents();
         this._refresh();
         // Another scale: the signs sized for it first (their own updates may come after this one), then measured.
         onUiScale(this, () => {
@@ -398,24 +414,28 @@ export const CompactView = GObject.registerClass({
         // The left sign in the square at the island's start, as the right one ends at its end (a wider right one,
         // such as the minutes left, takes its room toward the middle): the same gap at both ends.
         setWidth(this._lead, square);
-        const spacing = right && dots && stage ? this._trail.get_theme_node().get_length('spacing') : 0;
+        const gapBetween = stage ? this._trail.get_theme_node().get_length('spacing') : 0;
+        const marks = this._agentMarks.visible ? widthOf(this._agentMarks) : 0;
+        const status = this._agentLabel.visible ? widthOf(this._agentLabel) : 0;
+        const spacing = Math.max(0, [right, dots, status].filter(Boolean).length - 1) * gapBetween;
         // The dots alone sit in the end's square, as a sign would.
-        this._trail.x_align = right ? Clutter.ActorAlign.END : Clutter.ActorAlign.CENTER;
+        this._trail.x_align = right || status ? Clutter.ActorAlign.END : Clutter.ActorAlign.CENTER;
         // A cover keeps its place, concentric with the island's corner; anything thinner (a ring, bars, an icon, the
         // dots, the minutes' last stroke) is moved in until its ink is EDGE_INK from its end.
         const least = Math.round(px(EDGE_INK)) - inset;
         const inkIn = (sign, slot) => sign instanceof Art || sign === this._assistant ? null
             : sign === this._minutes ? 0 : (slot - widthOf(sign)) / 2;
         const leadInk = this._lead.visible ? inkIn(this._lead.child, square) : null;
-        const endInk = dots ? (right ? 0 : (square - dots) / 2) : right ? inkIn(this._right.child, right) : null;
+        const endInk = dots ? (right || status ? 0 : (square - dots) / 2)
+            : right ? inkIn(this._right.child, right) : status ? 0 : null;
         const startExtra = leadInk === null ? 0 : Math.max(0, Math.ceil(least - leadInk));
         const endExtra = endInk === null ? 0 : Math.max(0, Math.ceil(least - endInk));
         if (this._lead.margin_left !== startExtra)
             this._lead.margin_left = startExtra;
         if (this._trail.margin_right !== endExtra)
             this._trail.margin_right = endExtra;
-        const side = Math.max(this._lead.visible ? square + startExtra : 0, right + spacing + dots + endExtra,
-            dots && square + endExtra);
+        const start = marks + (this._lead.visible ? square + startExtra + (marks ? gapBetween : 0) : 0);
+        const side = Math.max(start, status + right + spacing + dots + endExtra, dots && square + endExtra);
         // Only the second and third activities cross the gap, each into a round capsule as wide as the pill is tall,
         // its sign in the middle; both ends of the primary stay in one capsule.
         const round = Math.round(px(pill));
@@ -439,7 +459,7 @@ export const CompactView = GObject.registerClass({
                 sign.set_position(Math.round((round - signWidth) / 2 + inset + px(4)), Math.round((square - signHeight) / 2));
             }
         }
-        this._center.visible = !(this._pill && this._split && this._clockAway && this._lead.visible && right &&
+        this._center.visible = !(this._pill && this._split && this._clockAway && start && (right || status) &&
             !this._showsSong && !this._privacy.recording && !this._moon.visible);
         if (!this._center.visible) {
             const half = Math.round(px(4));
@@ -470,7 +490,7 @@ export const CompactView = GObject.registerClass({
         }
         // The day before the time, the two centred together; not beside an activity (music, a call, the timer, a
         // recording, the assistant at work), whose sides take its room. The unseen dot alone leaves it.
-        const activity = (this._lead.visible && this._lead.child !== this._dot) || this._right.visible;
+        const activity = (this._lead.visible && this._lead.child !== this._dot) || this._right.visible || this._agentMarks.visible;
         const date = this._settings.get_boolean('clock-date') && !activity && !this._privacy.recording;
         this._clockDate.visible = date;
         // The time (and the day), each label measured itself, not the row round them, which may still give its size
@@ -647,6 +667,10 @@ export const CompactView = GObject.registerClass({
         this._secondArt.resize(size.art, size.artRadius);
         this._thirdArt.resize(size.art, size.artRadius);
         this._assistant.resize(size.art, size.bot);
+        for (const {ring, logo} of this._agentRings) {
+            ring.resize(size.art);
+            logo.icon_size = iconSize(size.art * 0.58);
+        }
         this._ring.resize(size.ring);
         this._secondRing.resize(size.ring);
         this._thirdRing.resize(size.ring);
@@ -665,6 +689,67 @@ export const CompactView = GObject.registerClass({
     set idle(idle) {
         this._idle = idle;
         this._syncBars();
+        this._syncAgents();
+    }
+
+    /** 快照变化时重建至多三个徽标。时钟每秒更新不会重建控件。 */
+    _showAgents() {
+        const rows = compactAgents(this._daemon.state.agentSessions ?? []);
+        this._agentMarks.destroy_all_children();
+        this._agentRings = [];
+        this._agentMarks.visible = this._agentLabel.visible = rows.length > 0;
+        this._agentSince = 0;
+        if (rows.length) {
+            const first = rows[0];
+            const size = this._sizes.art;
+            for (const row of rows.slice(0, 3)) {
+                const mark = new St.Widget({layout_manager: new Clutter.BinLayout(),
+                    accessible_name: `${row.name} · ${row.text}`});
+                const ring = new Ring({size, lineWidth: 2, color: row.color});
+                const spins = row.state === 'working';
+                ring.progress = spins ? 0.69 : 1;
+                ring.set_pivot_point(0.5, 0.5);
+                const logo = new St.Icon({gicon: icon(row.icon), icon_size: iconSize(size * 0.58),
+                    x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
+                mark.add_child(ring);
+                mark.add_child(logo);
+                this._agentMarks.add_child(mark);
+                this._agentRings.push({ring, logo, spins});
+            }
+            if (first.state === 'working' && rows.length === 1)
+                this._agentSince = first.since * 1000;
+            const count = rows.filter(row => row.state === first.state).length;
+            this._agentLabel.text = count > 1 ? `${first.text} ×${count}` : first.text;
+        }
+        this._syncAgents();
+        this._refit();
+    }
+
+    /** 屏幕空闲或视图隐藏时停止动画和计时，恢复时直接按开始时间校正。 */
+    _syncAgents() {
+        this._cancel('agent');
+        const visible = this.mapped && !this._idle;
+        for (const {ring, spins} of this._agentRings) {
+            ring.remove_transition('rotation-angle-z');
+            ring.rotation_angle_z = 0;
+            if (spins && visible && St.Settings.get().enable_animations) {
+                ring.ease({rotation_angle_z: 360, duration: 1500, repeatCount: -1,
+                    mode: Clutter.AnimationMode.LINEAR});
+            }
+        }
+        if (this._agentSince)
+            this._tickAgent();
+    }
+
+    /** 只有单任务运行中需要秒级计时。数字位数变化时重新测量。 */
+    _tickAgent() {
+        const ms = Math.max(0, Date.now() - this._agentSince);
+        const old = this._agentLabel.text;
+        this._agentLabel.text = Format.duration(Math.floor(ms / 1000) * 1000);
+        if (old.length !== this._agentLabel.text.length)
+            this._refit();
+        if (this.mapped && !this._idle)
+            this._later('agent', 1010 - ms % 1000, () => this._tickAgent());
     }
 
     /** Picks what each side shows, and emits `width-changed` when the island needs another width. */

@@ -1,3 +1,4 @@
+<!-- Isle 操作指南、依赖与项目结构。 -->
 <div align="center">
 
 # Isle
@@ -511,6 +512,20 @@ Sign in to that CLI with `bl auth login --oauth --console-site international` fo
 international plan, or `bl auth login --oauth` for a China plan: that sign-in renews itself,
 where one with `--console` runs out after a day and has to be made again.
 Each provider has its own switch under **Settings → AI Usage**.
+
+**Live agent status (GNOME).** In **Settings → Alerts → Live agent status**,
+turn ChatGPT / Codex and Antigravity on or off separately. Both start on.
+A spinning ring and elapsed time show a running turn. With multiple
+sessions, open Notifications for each project's status. Finished sessions
+remain there for 15 seconds. These switches are separate from permission
+and completion alerts.
+
+The extension runs one local Python 3.9+ helper with the standard SQLite
+module. Once a second it checks for changes in Codex's local session logs
+and thread index and Antigravity's desktop conversation summaries. Only
+session IDs, project folder names, times and states go to the extension.
+The helper never sends data over the network or edits either app's hooks.
+ChatGPT conversations without local Codex session logs do not appear.
 
 **AI agents.** Isle connects to Claude Code and Codex when it finds them,
 also when you install one later, and says so once. It adds its hooks to

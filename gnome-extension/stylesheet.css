@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 zickrian */
+/* GNOME 灵动岛各视图的布局、排版与颜色。 */
 
 /* Inter, installed with Isle. St takes a single quoted family only: a list stops it reading the
  * rules that follow. */
@@ -215,6 +216,7 @@
 .isle-call-muted { color: #ff453a; }
 /* The closed island's right side: its sign, then the privacy dots. */
 .isle-compact-trail { spacing: 6px; }
+.isle-compact-agents { spacing: 3px; }
 /* The song's title and artist in the clock's place (Settings): a step smaller than the time, the artist quieter. */
 .isle-compact-song { font-size: 14px; font-weight: 600; letter-spacing: -0.1px; }
 .isle-compact-in-bar .isle-compact-song { font-size: 13.5px; }

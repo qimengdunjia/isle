@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+// 构建 Isle 的 GNOME 设置界面。
 
 import {tr} from './src/i18n.js';
 import Adw from 'gi://Adw';
@@ -410,6 +411,11 @@ export default class IslePreferences extends ExtensionPreferences {
         settings.bind('call-activity', preview, 'sensitive', Gio.SettingsBindFlags.GET);
         calls.add(preview);
         page.add(calls);
+
+        const activity = new Adw.PreferencesGroup({title: tr('Live agent status')});
+        activity.add(switchRow(settings, 'agent-activity-codex', 'ChatGPT / Codex', ''));
+        activity.add(switchRow(settings, 'agent-activity-agy', 'Antigravity', ''));
+        page.add(activity);
 
         // Only the AIs found on this computer; none, and the group is not there at all.
         const agents = agentsFound();
