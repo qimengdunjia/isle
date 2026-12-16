@@ -520,11 +520,17 @@ also shows the latest activity, such as **Thinking**, **Ran command** or
 Finished sessions remain there for 15 seconds. These switches are separate
 from permission and completion alerts.
 
-Enable **Codex activity text** in the same settings to see chat titles
-and short progress messages, file names, search terms or tool names.
-Until a chat gets a name, its title may include your first prompt.
-This option starts off. Screen sharing and recording hide these details
-and project names.
+Enable **Codex activity text** in the same settings for a small pill to the
+left of the closed island. It shows the start of the latest progress message
+Codex has posted in a running chat. **+2** means two other chats have progress
+to read. Hover to read the latest message in full for each chat and scroll
+for more. The order stays put while you read. Running a command or editing a
+file leaves the message in place until Codex posts another or the turn ends.
+
+This option starts off. It also shows chat titles and available file names,
+search terms or tool names in Notifications. Until a chat gets a name, its
+title may include your first prompt. Screen sharing and recording hide these
+details, the progress pill and project names.
 
 The extension runs one local Python 3.9+ helper with the standard SQLite
 module. Linux inotify wakes it when Codex session logs change. It groups

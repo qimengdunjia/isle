@@ -219,6 +219,30 @@
 .isle-compact-agents { spacing: 3px; }
 .isle-compact-agent-text { font-size: 13px; font-weight: 600; max-width: 156px; }
 .isle-compact-large .isle-compact-agent-text { font-size: 14px; }
+
+/* Codex progress uses its own surfaces, outside #isleIsland. */
+.isle-progress, .isle-progress-panel {
+  font-family: "Inter Variable";
+  color: #f5f5f7;
+  background-color: rgba(22, 23, 26, 0.98);
+}
+.isle-progress {
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+  padding: 0 11px;
+  spacing: 7px;
+}
+.isle-progress:hover { background-color: #26272c; }
+.isle-progress-preview { font-size: 13px; font-weight: 500; }
+.isle-progress-count { color: #9dcaff; font-size: 12px; font-weight: 650; }
+.isle-progress-panel {
+  border-radius: 16px;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.32);
+}
+.isle-progress-list { padding: 14px 16px; spacing: 15px; }
+.isle-progress-group { spacing: 5px; }
+.isle-progress-title { font-size: 12px; font-weight: 650; color: #9dcaff; }
+.isle-progress-message { font-size: 14px; font-weight: 450; }
 /* The song's title and artist in the clock's place (Settings): a step smaller than the time, the artist quieter. */
 .isle-compact-song { font-size: 14px; font-weight: 600; letter-spacing: -0.1px; }
 .isle-compact-in-bar .isle-compact-song { font-size: 13.5px; }

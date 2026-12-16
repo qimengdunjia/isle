@@ -1066,10 +1066,22 @@ inotify support. Antigravity keeps its own one-second cadence.
 
 The Notifications page lists each session with its activity on a second line.
 Codex activity text (off by default) adds the thread name or initial title
-and available progress text, file names, search terms and tool names. The
-helper reads the thread name again when the local index changes. It never
-forwards command lines, tool results or raw reasoning. Screen sharing and
-recording hide project names, chat titles and activity details on both views.
+and available file names, search terms and tool names. The helper reads the
+thread name again when the local index changes. It never forwards command
+lines, tool results or raw reasoning.
+
+With this option on, a separate pill to the left of the closed island previews
+the most recent public Codex progress message (`commentary`). Tool updates
+leave it in place. A lone working turn with progress keeps just its badge
+and time on the main island. Questions and approvals still take precedence
+there. The pill counts other chats with progress as **+N**. Hovering opens
+a scrollable list with each chat's title and latest full message. While the
+pointer is there, messages update in place and new chats join at the end.
+Leaving restores newest first. A turn ending clears its message. The pill
+hides if the top bar has too little space, the island opens or hides, or an
+alert takes its place. Screen sharing and recording hide the pill, its open
+list, project names, chat titles and activity details immediately.
+
 Live rows are independent of unread notifications and Clear.
 Finished turns stay for 15 seconds and yield the closed island to active turns.
 After 30 minutes of silence a stale turn drops out without a success notification.

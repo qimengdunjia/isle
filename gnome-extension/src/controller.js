@@ -354,6 +354,7 @@ export class Controller {
         for (const view of [this._compact, ...this._peeks, this._expanded, this._voice])
             this._island.addView(view);
         Main.layoutManager.addChrome(this._island, this._chromeParams());
+        this._compact.attachProgress(this._island, () => this._syncAutoHide());
         this._chrome = this._chromeParams();
         // GNOME Shell shutting down takes the island with the stage, Isle still on, and GNOME 51 runs on a
         // moment after: nothing of Isle's may run on it then.
@@ -744,7 +745,11 @@ export class Controller {
         this._monitorsChanged = Main.layoutManager.connect('monitors-changed', () => this._updateGeometry());
         // The top bar's own items coming, going or changing width: the open island keeps clear of them.
         this._panelBoxesChanged = [Main.panel._leftBox, Main.panel._rightBox].flatMap(box =>
-            ['notify::width', 'notify::visible'].map(signal => [box, box.connect(signal, () => this._syncExpandedRoom())]));
+            ['notify::width', 'notify::visible'].map(signal => [box, box.connect(signal, () => {
+                this._syncExpandedRoom();
+                for (const compact of [this._compact, ...this._mirrors.map(mirror => mirror.compact)])
+                    compact.progress.sync();
+            })]));
         // Another scale (display settings, a display of another one): every size is laid out again.
         onUiScale(island, () => this._updateGeometry(), {now: false});
 
@@ -974,6 +979,7 @@ export class Controller {
                 onClose: () => this._alert && !this._expandWanted && this._dismissAlert(true),
                 fullscreenOn: shownOn => this._fullscreenOn(shownOn),
             });
+            mirror.compact.attachProgress(mirror.island, () => this._syncAutoHide());
             mirror.island.connect('auto-hide-settled', () => this._syncScanout());
             mirror.island.connect('pushed', () => this._onPushed(mirror));
             for (const [name, value] of Object.entries(this._compactState))
@@ -1172,7 +1178,7 @@ export class Controller {
             // A copy shows the island's alert (see `_mirrorShowsAlert`), or else the closed island.
             presentation: !mirror ? this._presentation : this._mirrorShowsAlert(mirror) ? 'peek' : 'compact',
             visible: island.visible,
-            hovered: island.hovered || this._pushed.has(island),
+            hovered: island.hovered || (mirror?.compact ?? this._compact).progress.hovered || this._pushed.has(island),
             barHidden: mode === 'top-bar' && this._barHidden(monitor),
             windowAtTop: mode === 'windows' && this._windowAtTop(monitor, island),
         });
@@ -1242,6 +1248,7 @@ export class Controller {
         const overApp = this._overFullscreenOn(monitor);
         const tab = this._settings.get_string('auto-hide-rest') === 'tab' && !overApp;
         const push = this._revealsOverFullscreen(monitor);
+        (mirror?.compact ?? this._compact).progress.hidden = hidden;
         if (mirror) {
             mirror.setAutoHidden(hidden, band, this._isOnBar(monitor) || overApp, tab, push);
             this._syncScanout();
@@ -1786,6 +1793,7 @@ export class Controller {
             this._topBar.reserveWidth(span);
         }
         this._island.morph(size, view, {gentle: answer && presentation === 'voice' && this._island.view === view});
+        this._compact.placeProgress(view === this._compact ? this._monitor : null, size.height);
         this._expanded.setActive(presentation === 'expanded');
         this._voice.setActive(presentation === 'voice');
         // A new alert under the pointer: its × shows (or not) at once.
@@ -1900,6 +1908,7 @@ export class Controller {
         if (onBar && mirror.shown)
             this._topBar.reserveWidth(this._footprint(mirror.compact));
         mirror.island.morph(size, view);
+        mirror.compact.placeProgress(alert ? null : mirror.monitor, size.height);
         this._tintMirror(mirror);
     }
 

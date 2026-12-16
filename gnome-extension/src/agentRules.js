@@ -67,11 +67,55 @@ export function agentCopy(row, sharing) {
 /** 只有单任务才显示会话文字，多任务同一大类按原有状态计数。 */
 export function compactCopy(rows, sharing) {
     const first = rows[0];
+    // 进度岛已有完整说明，主岛只保留计时和徽标。待处理事项照常显示。
+    if (!sharing && rows.length === 1 && first.provider === 'codex' && first.state === 'working' && first.commentary)
+        return {title: '', status: ''};
     if (rows.length === 1)
         return agentCopy(first, sharing);
     const count = rows.filter(row => row.state === first.state).length;
     const status = count > 1 ? `${STATES[first.state][0]} ×${count}` : first.text;
     return {title: '', status};
+}
+
+/** 同一毫秒到达时保持顺序，避免工具状态或审批变化使预览跳到另一会话。 */
+export function newestProgress(a, b) {
+    return b.time - a.time || a.session.localeCompare(b.session);
+}
+
+/** 只按公开进度的时间排序。悬停时保留已有行的位置，新会话排在末尾。 */
+export function progressRows(rows, sharing, reading = []) {
+    if (sharing)
+        return [];
+    const order = new Map(reading.map((row, index) => [row.session, index]));
+    const rank = row => order.get(row.session) ?? order.size;
+    const live = rows.filter(row => row.provider === 'codex' && row.commentary &&
+        ['working', 'approval', 'question'].includes(row.state));
+    const headings = live.map(row => row.title || row.project || 'Codex');
+    return live.map((row, i) => {
+        const name = headings[i];
+        const title = headings.indexOf(name) === headings.lastIndexOf(name) ? name
+            : `${name} · ${row.session.slice(-6)}`;
+        return {session: row.session, title, text: row.commentary, time: row.commentaryAt || row.since * 1000};
+    }).sort((a, b) => rank(a) - rank(b) || newestProgress(a, b));
+}
+
+/** 浮窗使用屏幕坐标，避开主岛和顶栏左侧已有的按钮。 */
+export function progressFrame({monitor, left, top, body, occupied, scale}) {
+    const gap = Math.round(8 * scale);
+    const right = Math.round(left) - gap;
+    const room = right - monitor.x - gap - Math.ceil(occupied);
+    if (room < 72 * scale || body < 18 * scale)
+        return null;
+    const width = Math.min(room, Math.round(304 * scale));
+    const height = Math.min(body, Math.round(28 * scale));
+    const y = monitor.y + Math.round(top + (body - height) / 2);
+    const panelWidth = Math.min(monitor.width - 2 * gap, Math.round(440 * scale));
+    return {
+        x: right - width, y, width, height,
+        panelX: Math.max(monitor.x + gap, right - panelWidth), panelWidth,
+        panelY: y + height + Math.round(4 * scale),
+        maxHeight: Math.floor(monitor.height * 0.5),
+    };
 }
 
 /**

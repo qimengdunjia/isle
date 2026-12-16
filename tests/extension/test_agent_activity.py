@@ -52,10 +52,11 @@ class AgentActivityTest(unittest.TestCase):
         row, = self.codex.sessions(self.now)
         return row
 
-    def _watch(self, setup):
+    def _watch(self, setup, details=False):
         """用真实管道启动采集器，所有文件及索引均在本测试的临时目录内。"""
+        providers = ['codex', '--codex-details'] if details else ['codex']
         code = ("import sys; sys.path.insert(0, sys.argv[1]); import agent_activity as a; "
-                + setup + "; a.watch(['codex'])")
+                + setup + f"; a.watch({providers!r})")
         child = subprocess.Popen([sys.executable, '-I', '-B', '-c', code, str(SRC)],
                                  env=dict(os.environ, CODEX_HOME=str(self.home)),
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -77,6 +78,21 @@ class AgentActivityTest(unittest.TestCase):
             return json.loads(child.stdout.readline())
 
         return read
+
+    @unittest.skipUnless(sys.platform == 'linux', '需要 Linux inotify')
+    def test_inotify_publishes_progress_without_action_change(self):
+        path = self._file()
+        self._event(path, 'task_started')
+        self._event(path, 'item_completed', item=dict(type='CommandExecution'))
+        read = self._watch('a.POLL_SECONDS = 30', details=True)
+        self.assertEqual(read()[0]['phase'], 'command')
+        for text in ('第一段进度', '第二段进度\n正文'):
+            self._event(path, 'item_completed', item=dict(type='AgentMessage', phase='commentary',
+                        content=[dict(type='Text', text=text)]))
+            row, = read()
+            self.assertEqual((row['phase'], row['commentary']), ('command', text))
+        self._event(path, 'turn_aborted')
+        self.assertNotIn('commentary', read()[0])
 
     @unittest.skipUnless(sys.platform == 'linux', '需要 Linux inotify')
     def test_inotify_log_lifecycle(self):
@@ -189,14 +205,64 @@ class AgentActivityTest(unittest.TestCase):
         self.assertNotIn('detail', self._row())
         self.codex = Codex(self.home, details=True)
         self.assertEqual(self._row()['title'], 'fix this')
-        self.assertEqual(self._row()['detail'], 'Checking files')
+        self.assertEqual(self._row()['commentary'], 'Checking\nfiles')
         db.execute("UPDATE threads SET name='New title'")
         db.commit()
         self.assertEqual(self._row()['title'], 'New title')
         self._event(path, 'item_completed', item=dict(type='CommandExecution', parsed_cmd=[
             dict(type='read', name='README.md', command='PRIVATE')]))
         self.assertEqual(self._row()['detail'], 'README.md')
+        self.assertEqual(self._row()['commentary'], 'Checking\nfiles')
         self.assertNotIn('PRIVATE', str(self._row()))
+
+    def test_progress_is_independent_of_actions_and_turns(self):
+        path = self._file()
+        self._event(path, 'task_started')
+        text = '我会先核对两份配置。\n\n' + '这里是完整的公开进度说明。' * 40
+        self._event(path, 'item_completed', item=dict(type='AgentMessage', phase='commentary',
+                    content=[dict(type='Text', text=text), dict(type='Other', text='PRIVATE')]))
+        self._event(path, 'item_completed', item=dict(type='CommandExecution'))
+        self.assertNotIn('commentary', self._row())
+        self.codex = Codex(self.home, details=True)
+        self.assertEqual(self._row()['commentary'], text)
+        self.assertEqual(self._row()['phase'], 'command')
+        self._event(path, 'agent_message', message='新\u202e进度\n第二行', phase='commentary')
+        self._event(path, 'item_started', item=dict(type='AgentMessage', phase='commentary', text='PRIVATE'))
+        self._event(path, 'item_completed', item=dict(type='AgentMessage', phase='final_answer', text='PRIVATE'))
+        self._event(path, 'agent_message', message='PRIVATE', phase='final_answer')
+        self._event(path, 'item_completed', item=dict(type='Reasoning', phase='commentary', text='PRIVATE'))
+        self._event(path, 'function_call', name='request_user_input_async', call_id='q')
+        self.assertEqual(self._row()['state'], 'question')
+        self.assertEqual(self._row()['commentary'], '新进度\n第二行')
+        self._event(path, 'task_complete')
+        self.assertNotIn('commentary', self._row())
+        self._event(path, 'task_started', turn='b')
+        self._event(path, 'agent_message', phase='commentary', message='PRIVATE', turn='a')
+        self.assertNotIn('commentary', self._row())
+
+    def test_assistant_commentary_fallback_and_parallel_sessions(self):
+        first, second = self._file(), self._file('two')
+        self.codex = Codex(self.home, details=True)
+        for path in first, second:
+            self._event(path, 'task_started')
+
+        def message(path, ms, text, role='assistant', phase='commentary', status='completed'):
+            data = dict(type='message', role=role, phase=phase, status=status,
+                        content=[dict(type='output_text', text=text)])
+            with path.open('a') as stream:
+                stream.write(json.dumps(dict(timestamp=f'2026-12-16T13:52:02.{ms}Z',
+                                            type='response_item', payload=data)) + '\n')
+
+        message(first, 123, 'First')
+        message(second, 456, 'Second')
+        message(first, 789, 'First')
+        message(first, 800, 'PRIVATE', role='user')
+        message(first, 810, 'PRIVATE', phase='final_answer')
+        message(first, 820, 'PRIVATE', status='in_progress')
+        self._event(first, 'item_completed', item=dict(type='FileChange'))
+        rows = sorted(self.codex.sessions(self.now), key=lambda row: row['commentaryAt'])
+        self.assertEqual([row['commentary'] for row in rows], ['First', 'Second'])
+        self.assertEqual([row['commentaryAt'] % 1000 for row in rows], [123, 456])
 
     def test_tool_search_and_running_summary(self):
         path = self._file()

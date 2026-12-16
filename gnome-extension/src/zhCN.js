@@ -131,7 +131,7 @@ export const messages = {
     "See yourself and whoever you call, live in the open island": "展开后实时查看自己和对方的画面",
     "Live agent status": "智能体实时状态",
     "Codex activity text": "Codex 运行详情",
-    "Show chat titles, progress, file names, searches and tools. Hidden while sharing or recording.": "显示会话标题、进度文字、文件名、搜索词和工具名。共享屏幕或录屏时隐藏。",
+    "Preview progress on the left. Hover for each chat’s latest message. Titles, files, searches and tools are hidden along with progress while sharing or recording.": "左侧预览进度，悬停查看各对话最新一段全文。共享屏幕或录屏时隐藏进度、标题、文件名、搜索词和工具名。",
     "Thinking": "正在思考",
     "Running command": "正在运行命令",
     "Ran command": "已运行命令",

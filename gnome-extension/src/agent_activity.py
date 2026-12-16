@@ -52,15 +52,15 @@ def codex_title(value):
     return short_text(value, 80)
 
 
-def timestamp(value):
-    """将本地记录中的秒数或 ISO 时间转为 Unix 秒，未知时间返回 0。"""
+def timestamp(value, scale=1):
+    """将秒数或 ISO 时间转为 Unix 时间。并发进度按毫秒排序。"""
     try:
         if isinstance(value, str):
             instant = datetime.fromisoformat(value.replace('Z', '+00:00'))
             if instant.tzinfo is None:
                 instant = instant.replace(tzinfo=timezone.utc)
             value = instant.timestamp()
-        return int(value)
+        return int(float(value) * scale)
     except (TypeError, ValueError, OverflowError, OSError):
         return 0
 
@@ -92,14 +92,36 @@ def query(path, sql, args=()):
 
 
 class Activity:
-    """只保留本轮最近的可见动作。快速工具在两次轮询间结束也能看到结果。"""
+    """独立跟踪本轮最近的动作和最新一段公开进度。"""
 
     def __init__(self, details):
         self.details = details
         self.calls = {}
         self.latest = {}
         self.summary = ''
-        self.comment = ''
+        self.commentary = ''
+        self.commentary_at = 0
+
+    def progress(self, data, when):
+        """只接收对话中可见的中途说明，保留段落。工具的开始和结束不会覆盖它。"""
+        if not self.details or data.get('phase') != 'commentary':
+            return
+        content = data.get('content')
+        if isinstance(content, list):
+            parts = [part['text'] for part in content if isinstance(part, dict)
+                     and part.get('type') in (None, 'Text', 'text', 'output_text')
+                     and isinstance(part.get('text'), str)]
+            value = '\n'.join(parts)
+        else:
+            value = data.get('message') or data.get('text')
+        if not isinstance(value, str):
+            return
+        text = '\n'.join(''.join(c for c in line.expandtabs(4) if c.isprintable()).rstrip()
+                         for line in value.splitlines()).strip()
+        # 同一段话可能同时写入 item_completed 和 response_item，只按首次出现排序。
+        if text and text != self.commentary:
+            self.commentary = text
+            self.commentary_at = timestamp(when, 1000)
 
     def action(self, phase, completed, detail='', count=0):
         self.latest = dict(phase=phase, completed=completed)
@@ -148,13 +170,6 @@ class Activity:
                     self.summary = short_text(args.get('summary'), 50)
             else:
                 self.action('tool', completed, tool)
-        elif self.details and kind in ('AgentMessage', 'agentMessage') and item.get('phase') == 'commentary':
-            content = item.get('content')
-            if isinstance(content, list):
-                parts = [part.get('text') for part in content if isinstance(part, dict)]
-                self.comment = short_text(' '.join(text for text in parts if isinstance(text, str)))
-            else:
-                self.comment = short_text(item.get('text'))
 
     def response(self, data):
         kind, call = data.get('type'), data.get('call_id')
@@ -183,7 +198,7 @@ class Activity:
             return {'phase': next(reversed(self.calls.values()))}
         if self.latest:
             return self.latest
-        return dict(phase='thinking', detail=self.comment) if self.comment else {'phase': 'thinking'}
+        return {'phase': 'thinking'}
 
 
 class Rollout:
@@ -218,12 +233,22 @@ class Rollout:
             elif kind in ('task_complete', 'turn_aborted', 'task_failed'):
                 self.ended = when
                 self.state = {'task_complete': 'done', 'turn_aborted': 'stopped', 'task_failed': 'failed'}[kind]
+                self.activity = Activity(self.details)
             elif self.state == 'working' and kind in ('item_started', 'item_completed'):
-                self.activity.item(data.get('item'), kind == 'item_completed')
-            elif self.details and kind == 'agent_message' and data.get('phase') == 'commentary':
-                self.activity.comment = short_text(data.get('message'))
+                item = data.get('item')
+                self.activity.item(item, kind == 'item_completed')
+                if (kind == 'item_completed' and isinstance(item, dict)
+                        and item.get('type') in ('AgentMessage', 'agentMessage')):
+                    self.activity.progress(item, record.get('timestamp'))
+            elif self.state == 'working' and kind == 'agent_message':
+                self.activity.progress(data, record.get('timestamp'))
         elif record.get('type') == 'response_item' and self.state == 'working':
-            self.activity.response(data)
+            if kind == 'message':
+                if (data.get('role') == 'assistant' and data.get('status') in (None, 'completed')
+                        and data.get('turn_id') in (None, self.turn)):
+                    self.activity.progress(data, record.get('timestamp'))
+            else:
+                self.activity.response(data)
 
     def read(self, info):
         """按文件标识和大小增量读取，截断或替换后从头识别会话。"""
@@ -282,7 +307,8 @@ class Rollout:
                     continue
                 if b'item_completed' in prefix and (b'"Reasoning"' in prefix or b'"UserMessage"' in prefix):
                     continue
-                if not any(key in prefix for key in (
+                message = self.details and b'"response_item"' in prefix and b'"message"' in prefix
+                if not message and not any(key in prefix for key in (
                         b'task_started', b'task_complete', b'turn_aborted', b'task_failed',
                         b'function_call', b'custom_tool_call', b'web_search_call',
                         b'item_started', b'item_completed', b'agent_message')):
@@ -306,6 +332,8 @@ class Rollout:
                     state=self.state, since=self.since)
         if self.state == 'working':
             item.update(self.activity.snapshot())
+            if self.activity.commentary:
+                item.update(commentary=self.activity.commentary, commentaryAt=self.activity.commentary_at)
         return item
 
 

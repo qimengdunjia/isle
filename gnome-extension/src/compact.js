@@ -13,6 +13,7 @@ import St from 'gi://St';
 import {compactAgents, compactCopy} from './agentRules.js';
 import {paletteFor} from './bot.js';
 import {BotIcon} from './botIcon.js';
+import {CodexProgress} from './codexProgress.js';
 import {cssLength, displayScale, iconSize, onUiScale, px, uiScale} from './compat.js';
 import {fitSigns} from './barRules.js';
 import * as Format from './format.js';
@@ -701,9 +702,21 @@ export const CompactView = GObject.registerClass({
         this._syncAgents();
     }
 
+    /** 主岛加入 Shell 后再挂载旁边的进度岛，每块屏幕独立处理悬停。 */
+    attachProgress(island, onHover) {
+        this.progress = new CodexProgress(island, onHover);
+        this.progress.update(this._daemon.state.agentSessions ?? [], this._privacy.screenShare || this._privacy.recording);
+    }
+
+    placeProgress(monitor, height) {
+        this.progress.place(monitor, height - this._pillHeight, this._pillHeight, this._inBar);
+    }
+
     /** 快照变化时重建至多三个徽标。时钟每秒更新不会重建控件。 */
     _showAgents() {
         const rows = compactAgents(this._daemon.state.agentSessions ?? []);
+        const sharing = this._privacy.screenShare || this._privacy.recording;
+        this.progress?.update(rows, sharing);
         this._agentMarks.destroy_all_children();
         this._agentRings = [];
         this._agentMarks.visible = this._agentStatus.visible = rows.length > 0;
@@ -726,7 +739,7 @@ export const CompactView = GObject.registerClass({
                 this._agentMarks.add_child(mark);
                 this._agentRings.push({ring, logo, spins});
             }
-            const {title, status} = compactCopy(rows, this._privacy.screenShare || this._privacy.recording);
+            const {title, status} = compactCopy(rows, sharing);
             if (title) {
                 const label = new St.Label({text: title, style_class: 'isle-compact-agent-text',
                     y_align: Clutter.ActorAlign.CENTER});
