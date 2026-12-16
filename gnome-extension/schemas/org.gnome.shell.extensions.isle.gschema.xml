@@ -310,6 +310,10 @@
       <default>true</default>
       <summary>Show live ChatGPT and Codex agent sessions</summary>
     </key>
+    <key name="agent-activity-codex-details" type="b">
+      <default>false</default>
+      <summary>Show Codex conversation names and activity text outside screen sharing</summary>
+    </key>
     <key name="agent-activity-agy" type="b">
       <default>true</default>
       <summary>Show live Antigravity agent sessions</summary>

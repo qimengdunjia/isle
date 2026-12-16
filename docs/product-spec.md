@@ -1052,9 +1052,25 @@ switches for ChatGPT / Codex and Antigravity. The closed island shows up to thre
 app badges, with waiting sessions first, even when the app has focus. Blue rings
 rotate during work, amber means a question or approval is pending, green marks
 completion, white a stop and red a reported failure. One running turn shows elapsed
-time. The label counts sessions in the leading state when several share it.
-The Notifications page lists each session separately, hiding project names during
-screen sharing. Its live rows are independent of unread notifications and Clear.
+time. A single Codex turn also shows its most recent activity. Completed tools
+remain visible until another activity replaces them, including those that
+start and end between polls. A new turn resets the activity to Thinking.
+Questions and approvals take precedence. The label counts sessions in the
+leading state when several share it.
+
+The helper watches the Codex log directories for today, yesterday and
+active older sessions through Linux inotify. A change wakes the incremental
+reader after a 25 ms window for concurrent writes. A one-second poll keeps
+running even when no event arrives, including on filesystems without
+inotify support. Antigravity keeps its own one-second cadence.
+
+The Notifications page lists each session with its activity on a second line.
+Codex activity text (off by default) adds the thread name or initial title
+and available progress text, file names, search terms and tool names. The
+helper reads the thread name again when the local index changes. It never
+forwards command lines, tool results or raw reasoning. Screen sharing and
+recording hide project names, chat titles and activity details on both views.
+Live rows are independent of unread notifications and Clear.
 Finished turns stay for 15 seconds and yield the closed island to active turns.
 After 30 minutes of silence a stale turn drops out without a success notification.
 

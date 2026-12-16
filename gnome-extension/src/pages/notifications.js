@@ -10,6 +10,7 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import {VERTICAL, iconSize, px, uiScale} from '../compat.js';
+import {agentCopy} from '../agentRules.js';
 import * as Format from '../format.js';
 import {ROWS_AT_ONCE, listChanges, shownText} from '../notificationRules.js';
 import {notificationIcon, plainBody} from '../notifications.js';
@@ -298,7 +299,7 @@ class NotificationsPage extends Page {
             this._center.acknowledgeAll();
     }
 
-    /** 每个会话占一行。共享屏幕时隐藏项目名，始终不展示对话正文。 */
+    /** 每个会话一张卡片。共享屏幕时隐藏项目名和具体活动文字。 */
     _showAgents() {
         const rows = this.daemon.state.agentSessions ?? [];
         if (this._shownSessions === rows && this._shownSharing === this._sharing)
@@ -310,13 +311,17 @@ class NotificationsPage extends Page {
         this._activity = rows.map((row, index) => {
             const actor = new St.BoxLayout({style_class: 'isle-notification-row isle-notification', x_expand: true});
             actor.add_child(notificationBadge(icon(row.icon)));
-            const name = this._sharing || !row.project ? row.name : `${row.name} · ${row.project}`;
-            const title = label(name, 'isle-notification-title', {x_expand: true});
+            const copy = agentCopy(row, this._sharing);
+            const texts = new St.BoxLayout({...VERTICAL, style_class: 'isle-notification-texts', x_expand: true,
+                y_align: Clutter.ActorAlign.CENTER});
+            const title = label(copy.title || copy.name, 'isle-notification-title');
             title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-            actor.add_child(title);
-            const status = label(row.text, 'isle-notification-title');
+            texts.add_child(title);
+            const status = label(copy.status, 'isle-notification-body');
+            status.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             status.style = `color: rgb(${row.color.map(c => Math.round(c * 255)).join(', ')});`;
-            actor.add_child(status);
+            texts.add_child(status);
+            actor.add_child(texts);
             const time = row.state === 'working' ? label('', 'isle-notification-time') : null;
             if (time)
                 actor.add_child(time);

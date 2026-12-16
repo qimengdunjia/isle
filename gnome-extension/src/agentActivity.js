@@ -19,7 +19,7 @@ export class AgentActivity {
         this._publish = publish;
         this._pending = new Map(); // 每个请求独立撤回，避免并行审批相互覆盖。
         this._sessions = [];
-        this._handlers = PROVIDERS.map(id =>
+        this._handlers = [...PROVIDERS, 'codex-details'].map(id =>
             settings.connect(`changed::agent-activity-${id}`, () => this._start()));
         this._start();
     }
@@ -46,6 +46,8 @@ export class AgentActivity {
         const providers = PROVIDERS.filter(id => this._settings.get_boolean(`agent-activity-${id}`));
         if (!providers.length)
             return;
+        if (providers.includes('codex') && this._settings.get_boolean('agent-activity-codex-details'))
+            providers.push('--codex-details');
         const python = GLib.find_program_in_path('python3');
         if (!python) {
             console.warn('Isle: Python 3 is required for agent activity');

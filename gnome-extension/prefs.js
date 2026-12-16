@@ -414,6 +414,10 @@ export default class IslePreferences extends ExtensionPreferences {
 
         const activity = new Adw.PreferencesGroup({title: tr('Live agent status')});
         activity.add(switchRow(settings, 'agent-activity-codex', 'ChatGPT / Codex', ''));
+        const details = switchRow(settings, 'agent-activity-codex-details', tr('Codex activity text'),
+            tr('Show chat titles, progress, file names, searches and tools. Hidden while sharing or recording.'));
+        settings.bind('agent-activity-codex', details, 'sensitive', Gio.SettingsBindFlags.GET);
+        activity.add(details);
         activity.add(switchRow(settings, 'agent-activity-agy', 'Antigravity', ''));
         page.add(activity);
 

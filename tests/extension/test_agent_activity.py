@@ -2,7 +2,10 @@
 """用临时会话日志和 SQLite 数据库验证 Linux 桌面 Agent 的状态转换。"""
 
 import json
+import os
+import select
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -10,7 +13,8 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'gnome-extension/src'))
+SRC = Path(__file__).resolve().parents[2] / 'gnome-extension/src'
+sys.path.insert(0, str(SRC))
 from agent_activity import Antigravity, Codex, FINISHED, MAX_LINE, SILENCE
 
 
@@ -36,12 +40,182 @@ class AgentActivityTest(unittest.TestCase):
 
     def _event(self, path, kind, turn='a', **fields):
         with path.open('a') as stream:
-            stream.write(json.dumps({'type': 'response_item' if kind.startswith('function') else 'event_msg',
+            response = kind.startswith(('function', 'custom_tool', 'web_search_call'))
+            stream.write(json.dumps({'type': 'response_item' if response else 'event_msg',
                                      'timestamp': self.now,
                                      'payload': dict(type=kind, turn_id=turn, **fields)}) + '\n')
 
     def _states(self, after=0):
         return {s['session']: s['state'] for s in self.codex.sessions(self.now + after)}
+
+    def _row(self):
+        row, = self.codex.sessions(self.now)
+        return row
+
+    def _watch(self, setup):
+        """用真实管道启动采集器，所有文件及索引均在本测试的临时目录内。"""
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import agent_activity as a; "
+                + setup + "; a.watch(['codex'])")
+        child = subprocess.Popen([sys.executable, '-I', '-B', '-c', code, str(SRC)],
+                                 env=dict(os.environ, CODEX_HOME=str(self.home)),
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+        def stop():
+            child.stdin.close()
+            try:
+                self.assertEqual(child.wait(timeout=2), 0)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+                child.stdout.close()
+
+        self.addCleanup(stop)
+
+        def read():
+            self.assertTrue(select.select([child.stdout], [], [], 3)[0], '采集器未及时返回快照')
+            return json.loads(child.stdout.readline())
+
+        return read
+
+    @unittest.skipUnless(sys.platform == 'linux', '需要 Linux inotify')
+    def test_inotify_log_lifecycle(self):
+        # 将兜底间隔拉长，确保以下变化确实由 inotify 唤醒。
+        read = self._watch('a.POLL_SECONDS = 30')
+        self.assertEqual(read(), [])
+        path = self._file()
+        self._event(path, 'task_started')
+        self.assertEqual(read()[0]['phase'], 'thinking')
+        self._event(path, 'item_completed', item=dict(type='CommandExecution'))
+        self.assertEqual(read()[0]['phase'], 'command')
+        replacement = path.with_suffix('.tmp')
+        replacement.write_bytes(path.read_bytes())
+        self._event(replacement, 'task_complete')
+        replacement.replace(path)
+        self.assertEqual(read()[0]['state'], 'done')
+        path.unlink()
+        self.assertEqual(read(), [])
+
+    @unittest.skipUnless(sys.platform == 'linux', '需要 Linux inotify')
+    def test_inotify_rearms_day_and_watches_resumed_threads(self):
+        old = self.home / 'sessions/2025/10/01/rollout-old.jsonl'
+        old.parent.mkdir(parents=True)
+        self._file('old').rename(old)
+        self._event(old, 'task_started')
+        db = sqlite3.connect(self.home / 'state_5.sqlite')
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE threads(rollout_path, archived, updated_at)')
+        db.execute('INSERT INTO threads VALUES (?, 0, ?)', (str(old), self.now))
+        db.commit()
+        self.day.rmdir()
+        read = self._watch('a.POLL_SECONDS = 30')
+        self.assertEqual(read()[0]['session'], 'old')
+        self._event(old, 'item_completed', item=dict(type='CommandExecution'))
+        self.assertEqual(read()[0]['phase'], 'command')
+        self.day.mkdir()
+        path = self._file()
+        self._event(path, 'task_started')
+        self.assertEqual(len(read()), 2)
+        self.day.rename(self.day.with_name('moved'))
+        self.assertEqual([row['session'] for row in read()], ['old'])
+        self.day.mkdir()
+        path = self._file('new')
+        self._event(path, 'task_started')
+        self.assertEqual({row['session'] for row in read()}, {'old', 'new'})
+
+    @unittest.skipUnless(sys.platform == 'linux', '需要 Linux 管道')
+    def test_poll_when_inotify_unavailable(self):
+        read = self._watch('import ctypes; ctypes.CDLL = lambda name: object(); a.POLL_SECONDS = 0.1')
+        self.assertEqual(read(), [])
+        path = self._file()
+        self._event(path, 'task_started')
+        self.assertEqual(read()[0]['state'], 'working')
+        self._event(path, 'task_complete')
+        self.assertEqual(read()[0]['state'], 'done')
+
+    def test_desktop_activity(self):
+        path = self._file()
+        self._event(path, 'task_started')
+        self.assertEqual(self._row()['phase'], 'thinking')
+        self._event(path, 'custom_tool_call', name='exec', call_id='outer', input='PRIVATE')
+        command = dict(type='CommandExecution', command=['PRIVATE'], parsed_cmd=[{'type': 'unknown'}])
+        self._event(path, 'item_started', item=command)
+        self.assertFalse(self._row()['completed'])
+        self._event(path, 'item_completed', item=dict(command, aggregated_output='PRIVATE'))
+        self._event(path, 'custom_tool_call_output', call_id='outer', output='PRIVATE')
+        self._event(path, 'item_completed', item=dict(type='Reasoning', raw_content=['PRIVATE']))
+        row = self._row()
+        self.assertEqual((row['phase'], row['completed']), ('command', True))
+        self.assertNotIn('PRIVATE', str(row))
+        self._event(path, 'custom_tool_call', name='apply_patch', call_id='patch')
+        self._event(path, 'item_completed', item=dict(type='FileChange', id='patch', changes={'a': {}, 'b': {}}))
+        self._event(path, 'custom_tool_call_output', call_id='patch', output='PRIVATE')
+        row = self._row()
+        self.assertEqual((row['phase'], row['count'], row['completed']), ('edit', 2, True))
+        self._event(path, 'item_completed', item=dict(type='FileChange', status='failed'))
+        self.assertEqual(self._row()['phase'], 'unchanged')
+        self._event(path, 'task_complete')
+        self.assertNotIn('phase', self._row())
+        self._event(path, 'task_started', turn='b')
+        self._event(path, 'item_completed', turn='a', item=command)
+        self.assertEqual(self._row()['phase'], 'thinking')
+
+    def test_parallel_calls_and_large_output(self):
+        path = self._file()
+        self._event(path, 'task_started')
+        self._event(path, 'function_call', name='exec_command', call_id='cmd')
+        self._event(path, 'function_call', name='request_user_input_async', call_id='q')
+        self._event(path, 'custom_tool_call', name='apply_patch', call_id='patch')
+        self.assertEqual(self._row()['state'], 'question')
+        self._event(path, 'function_call_output', call_id='q')
+        self.assertEqual(self._row()['phase'], 'edit')
+        self._event(path, 'custom_tool_call_output', call_id='patch')
+        self.assertEqual(self._row()['phase'], 'command')
+        self._event(path, 'function_call_output', call_id='cmd', output='x' * MAX_LINE)
+        self.assertTrue(self._row()['completed'])
+
+    def test_opt_in_title_follows_thread_rename(self):
+        path = self._file()
+        self._event(path, 'task_started')
+        self._event(path, 'item_completed', item=dict(type='AgentMessage', phase='commentary',
+                                                     content=[dict(text='Checking\nfiles')]))
+        db = sqlite3.connect(self.home / 'state_5.sqlite')
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE threads(rollout_path, archived, updated_at, name, title)')
+        prompt = '# Files mentioned by the user:\nPRIVATE\n## My request:\nfix\u202e   this'
+        db.execute('INSERT INTO threads VALUES (?, 0, ?, NULL, ?)', (str(path), self.now, prompt))
+        db.commit()
+        self.assertNotIn('title', self._row())
+        self.assertNotIn('detail', self._row())
+        self.codex = Codex(self.home, details=True)
+        self.assertEqual(self._row()['title'], 'fix this')
+        self.assertEqual(self._row()['detail'], 'Checking files')
+        db.execute("UPDATE threads SET name='New title'")
+        db.commit()
+        self.assertEqual(self._row()['title'], 'New title')
+        self._event(path, 'item_completed', item=dict(type='CommandExecution', parsed_cmd=[
+            dict(type='read', name='README.md', command='PRIVATE')]))
+        self.assertEqual(self._row()['detail'], 'README.md')
+        self.assertNotIn('PRIVATE', str(self._row()))
+
+    def test_tool_search_and_running_summary(self):
+        path = self._file()
+        self._event(path, 'task_started')
+        self._event(path, 'web_search_call', status='completed', action={'query': 'topic'})
+        self.assertNotIn('detail', self._row())
+        self.codex = Codex(self.home, details=True)
+        self.assertEqual(self._row()['detail'], 'topic')
+        self._event(path, 'item_completed', item=dict(type='McpToolCall', tool='lookup',
+                                                      arguments={'input': 'PRIVATE'}))
+        self.assertEqual(self._row()['detail'], 'lookup')
+        self._event(path, 'item_completed', item=dict(type='DynamicToolCall', namespace='codex_app',
+                                                      tool='update_running_summary', success=True,
+                                                      arguments={'summary': 'Reviewing changes'}))
+        self.assertEqual(self._row()['detail'], 'Reviewing changes')
+        self._event(path, 'function_call', name='request_user_input', call_id='q')
+        self.assertNotIn('detail', self._row())
+        self._event(path, 'task_complete', last_agent_message='PRIVATE')
+        self.assertNotIn('detail', self._row())
 
     def test_concurrent_turns(self):
         a = self._file()

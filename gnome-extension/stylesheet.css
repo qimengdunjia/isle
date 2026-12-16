@@ -217,6 +217,8 @@
 /* The closed island's right side: its sign, then the privacy dots. */
 .isle-compact-trail { spacing: 6px; }
 .isle-compact-agents { spacing: 3px; }
+.isle-compact-agent-text { font-size: 13px; font-weight: 600; max-width: 156px; }
+.isle-compact-large .isle-compact-agent-text { font-size: 14px; }
 /* The song's title and artist in the clock's place (Settings): a step smaller than the time, the artist quieter. */
 .isle-compact-song { font-size: 14px; font-weight: 600; letter-spacing: -0.1px; }
 .isle-compact-in-bar .isle-compact-song { font-size: 13.5px; }

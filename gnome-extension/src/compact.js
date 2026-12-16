@@ -10,7 +10,7 @@ import Pango from 'gi://Pango';
 import PangoCairo from 'gi://PangoCairo';
 import St from 'gi://St';
 
-import {compactAgents} from './agentRules.js';
+import {compactAgents, compactCopy} from './agentRules.js';
 import {paletteFor} from './bot.js';
 import {BotIcon} from './botIcon.js';
 import {cssLength, displayScale, iconSize, onUiScale, px, uiScale} from './compat.js';
@@ -184,9 +184,14 @@ export const CompactView = GObject.registerClass({
             y_align: Clutter.ActorAlign.CENTER});
         this._startBox.add_child(this._agentMarks);
         this._agentRings = []; // 只旋转外圈，应用标识保持正向。
-        this._agentLabel = new St.Label({style_class: 'isle-compact-countdown', visible: false,
+        this._agentStatus = new St.BoxLayout({style_class: 'isle-compact-trail', visible: false,
             y_align: Clutter.ActorAlign.CENTER});
-        this._agentLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        this._agentLabel = new St.Label({style_class: 'isle-compact-agent-text', y_align: Clutter.ActorAlign.CENTER});
+        this._agentLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this._agentTime = new St.Label({style_class: 'isle-compact-countdown', y_align: Clutter.ActorAlign.CENTER});
+        this._agentTime.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        this._agentStatus.add_child(this._agentLabel);
+        this._agentStatus.add_child(this._agentTime);
         // The timer: a ring filling as its phase runs, alone (nothing on the right) or beside the privacy dots.
         this._ring = new Ring({size: 20, lineWidth: 3});
         this._art = new Art({size: 24, radius: 6});
@@ -249,7 +254,7 @@ export const CompactView = GObject.registerClass({
             y_align: Clutter.ActorAlign.CENTER});
         this._rightSide.child = this._trail;
         this._right = new St.Bin({x_expand: false, y_align: Clutter.ActorAlign.CENTER});
-        this._trail.add_child(this._agentLabel);
+        this._trail.add_child(this._agentStatus);
         this._trail.add_child(this._right);
         this._privacyDots = new PrivacyDots();
         this._trail.add_child(this._privacyDots);
@@ -302,7 +307,11 @@ export const CompactView = GObject.registerClass({
             this._refit();
         });
         this._pagesChanged = settings.connect('changed::hidden-pages', () => this._refresh());
-        this._privacyChanged = privacy.connect('changed', () => this._refresh());
+        this._privacyChanged = privacy.connect('changed', () => {
+            if (this._agentMarks.visible)
+                this._showAgents();
+            this._refresh();
+        });
         this._callChanged = call.connect('changed', () => this._refresh());
         // Music bars only dance, and the recording's time and the timer's ring only move, while this view is on screen.
         this.connect('notify::mapped', () => {
@@ -416,7 +425,7 @@ export const CompactView = GObject.registerClass({
         setWidth(this._lead, square);
         const gapBetween = stage ? this._trail.get_theme_node().get_length('spacing') : 0;
         const marks = this._agentMarks.visible ? widthOf(this._agentMarks) : 0;
-        const status = this._agentLabel.visible ? widthOf(this._agentLabel) : 0;
+        const status = this._agentStatus.visible ? widthOf(this._agentStatus) : 0;
         const spacing = Math.max(0, [right, dots, status].filter(Boolean).length - 1) * gapBetween;
         // The dots alone sit in the end's square, as a sign would.
         this._trail.x_align = right || status ? Clutter.ActorAlign.END : Clutter.ActorAlign.CENTER;
@@ -697,7 +706,8 @@ export const CompactView = GObject.registerClass({
         const rows = compactAgents(this._daemon.state.agentSessions ?? []);
         this._agentMarks.destroy_all_children();
         this._agentRings = [];
-        this._agentMarks.visible = this._agentLabel.visible = rows.length > 0;
+        this._agentMarks.visible = this._agentStatus.visible = rows.length > 0;
+        this._agentLabel.text = '';
         this._agentSince = 0;
         if (rows.length) {
             const first = rows[0];
@@ -716,11 +726,19 @@ export const CompactView = GObject.registerClass({
                 this._agentMarks.add_child(mark);
                 this._agentRings.push({ring, logo, spins});
             }
+            const {title, status} = compactCopy(rows, this._privacy.screenShare || this._privacy.recording);
+            if (title) {
+                const label = new St.Label({text: title, style_class: 'isle-compact-agent-text',
+                    y_align: Clutter.ActorAlign.CENTER});
+                label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+                this._agentMarks.add_child(label);
+            }
             if (first.state === 'working' && rows.length === 1)
                 this._agentSince = first.since * 1000;
-            const count = rows.filter(row => row.state === first.state).length;
-            this._agentLabel.text = count > 1 ? `${first.text} ×${count}` : first.text;
+            this._agentLabel.text = this._agentSince && first.provider !== 'codex' ? '' : status;
         }
+        this._agentLabel.visible = Boolean(this._agentLabel.text);
+        this._agentTime.visible = Boolean(this._agentSince);
         this._syncAgents();
         this._refit();
     }
@@ -744,9 +762,9 @@ export const CompactView = GObject.registerClass({
     /** 只有单任务运行中需要秒级计时。数字位数变化时重新测量。 */
     _tickAgent() {
         const ms = Math.max(0, Date.now() - this._agentSince);
-        const old = this._agentLabel.text;
-        this._agentLabel.text = Format.duration(Math.floor(ms / 1000) * 1000);
-        if (old.length !== this._agentLabel.text.length)
+        const old = this._agentTime.text;
+        this._agentTime.text = Format.duration(Math.floor(ms / 1000) * 1000);
+        if (old.length !== this._agentTime.text.length)
             this._refit();
         if (this.mapped && !this._idle)
             this._later('agent', 1010 - ms % 1000, () => this._tickAgent());

@@ -514,15 +514,26 @@ Each provider has its own switch under **Settings → AI Usage**.
 
 **Live agent status (GNOME).** In **Settings → Alerts → Live agent status**,
 turn ChatGPT / Codex and Antigravity on or off separately. Both start on.
-A spinning ring and elapsed time show a running turn. With multiple
-sessions, open Notifications for each project's status. Finished sessions
-remain there for 15 seconds. These switches are separate from permission
-and completion alerts.
+A spinning ring and elapsed time show a running turn. For Codex, the island
+also shows the latest activity, such as **Thinking**, **Ran command** or
+**Edited 2 files**. Open Notifications to see each session on its own.
+Finished sessions remain there for 15 seconds. These switches are separate
+from permission and completion alerts.
+
+Enable **Codex activity text** in the same settings to see chat titles
+and short progress messages, file names, search terms or tool names.
+Until a chat gets a name, its title may include your first prompt.
+This option starts off. Screen sharing and recording hide these details
+and project names.
 
 The extension runs one local Python 3.9+ helper with the standard SQLite
-module. Once a second it checks for changes in Codex's local session logs
-and thread index and Antigravity's desktop conversation summaries. Only
-session IDs, project folder names, times and states go to the extension.
+module. Linux inotify wakes it when Codex session logs change. It groups
+writes over 25 ms and also checks the logs and thread index once a second
+in case notifications are missed or unavailable. Antigravity's desktop
+conversation summaries are still checked once a second. Only
+session IDs, project folder names, times, states, activity categories and
+file counts go to the extension by default. A step may only appear once
+it finishes if that is when Codex writes it to the log.
 The helper never sends data over the network or edits either app's hooks.
 ChatGPT conversations without local Codex session logs do not appear.
 
