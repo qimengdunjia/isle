@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -545,9 +546,9 @@ export class Controller {
             const fresh = sharing => ({
                 key: 'capture', priority: 'instant', transient: true, icon: 'isle-capture', motion: 'rise',
                 gicon: sharing ? null : new Gio.FileIcon({file}),
-                title: 'Screenshot copied', subtitle: 'Paste with Ctrl+V', tone: 'neutral', duration: 4500, fresh,
+                title: tr('Screenshot copied'), subtitle: tr('Paste with Ctrl+V'), tone: 'neutral', duration: 4500, fresh,
                 action: !sharing && this._voiceBound && !this._voiceWorking ? {
-                    label: 'Attach',
+                    label: tr('Attach'),
                     callback: () => {
                         if (this._sharing || !this._voiceBound || this._voiceWorking)
                             return;
@@ -3174,7 +3175,7 @@ export class Controller {
             this._voice.setHistory([...this._history, sent]);
         }
         const request = ++this._listenRequest;
-        this._voice.setState({phase: 'thinking', heard: text || (images.length > 0 ? 'Image' : '')});
+        this._voice.setState({phase: 'thinking', heard: text || (images.length > 0 ? tr('Image') : '')});
         this._render();
         let json;
         try {
@@ -3205,7 +3206,7 @@ export class Controller {
             this._syncAssistantBusy();
             return;
         }
-        const why = error || (this._daemon.running ? 'Isle couldn’t take that' : 'Isle’s service isn’t running');
+        const why = error || (this._daemon.running ? tr('Isle couldn’t take that') : tr('Isle’s service isn’t running'));
         this._listenSent = false;
         this._voice.setState({phase: 'error', error: why, hint: this._askAgainHint});
         this._setKeyboard(false);
@@ -3261,7 +3262,7 @@ export class Controller {
 
     /** How to ask again, under an error: the shortcut, if there is one. */
     get _askAgainHint() {
-        return this._voiceShortcut ? `Press ${this._voiceShortcut} to ask again.` : 'Ask again from the mic in the island.';
+        return this._voiceShortcut ? tr`Press ${this._voiceShortcut} to ask again.` : tr('Ask again from the mic in the island.');
     }
 
     /** Whether the assistant works on a request with the island closed. */
@@ -3332,7 +3333,7 @@ export class Controller {
                 this._voiceTurn = state.turn ?? 0;
                 this._voiceStep = state.step ?? 0;
                 if (state.phase === 'acting') {
-                    const detail = 'Isle was restarted (the screen locked) while this ran; it may not have happened';
+                    const detail = tr('Isle was restarted (the screen locked) while this ran; it may not have happened');
                     this._daemon.call('assistant', 'Results', state.step,
                         JSON.stringify((state.actions ?? []).map(action => ({type: action.type, ok: false, detail}))));
                 }
@@ -3609,13 +3610,13 @@ export class Controller {
         if (this._voiceInBackground) {
             this._voiceInBackground = false;
             this._syncAssistantBusy();
-            this._post(Alerts.assistant({phase: 'error', error: 'Isle restarted', hint: this._askAgainHint},
+            this._post(Alerts.assistant({phase: 'error', error: tr('Isle restarted'), hint: this._askAgainHint},
                 () => this._openVoice()));
             return;
         }
         if (!this._voiceOpen || !['listening', ...VOICE_WORKING].includes(this._voice.phase))
             return;
-        this._voice.setState({phase: 'error', error: 'Isle restarted', hint: this._askAgainHint});
+        this._voice.setState({phase: 'error', error: tr('Isle restarted'), hint: this._askAgainHint});
         this._setKeyboard(false);
         this._render();
         this._scheduleVoiceClose(VOICE_ERROR_MS);

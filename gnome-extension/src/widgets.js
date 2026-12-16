@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import Cairo from 'cairo';
 import Clutter from 'gi://Clutter';
 import GdkPixbuf from 'gi://GdkPixbuf';
@@ -285,7 +286,7 @@ export function underGear(button, when = () => true) {
 /** A small × over the top-left corner of an alert's icon, shown under the pointer (see `revealClose`), taking
  * no room. `out` (CSS px) sets it further out from the corner, for a round icon whose corner is empty. */
 export function cornerClose(onClick, {out = 8} = {}) {
-    const button = iconButton('isle-close-symbolic', 'isle-corner-close', onClick, {size: 8, accessibleName: 'Close'});
+    const button = iconButton('isle-close-symbolic', 'isle-corner-close', onClick, {size: 8, accessibleName: tr('Close')});
     // Always there, only faded out and untouchable: showing and hiding it would restyle the icon beside it.
     button.set({x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.START, opacity: 0, reactive: false,
         can_focus: false});

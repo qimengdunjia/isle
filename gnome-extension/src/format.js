@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
@@ -80,12 +81,12 @@ export function shortcutLabel(accelerator) {
 
 /** "Tue 20 Oct", short and calm in the top bar. */
 export function longDate(dateTime = GLib.DateTime.new_now_local()) {
-    return dateTime.format('%a %-d %b');
+    return dateTime.format(tr('%a %-d %b'));
 }
 
 /** "Tue 20", beside the closed island's clock (Settings). */
 export function shortDate(dateTime = GLib.DateTime.new_now_local()) {
-    return dateTime.format('%a %-d');
+    return dateTime.format(tr('%a %-d'));
 }
 
 /** Formats a duration as "3:07" or "1:02:07". */
@@ -111,33 +112,33 @@ export function ago(dateTime) {
     const now = GLib.DateTime.new_now_local();
     const minutes = Math.floor(now.difference(dateTime) / 60e6);
     if (minutes < 1)
-        return 'now';
+        return tr('now');
     if (minutes < 60)
-        return `${minutes}m`;
+        return tr`${minutes}m`;
     if (minutes < 24 * 60)
-        return `${Math.floor(minutes / 60)}h`;
+        return tr`${Math.floor(minutes / 60)}h`;
     // Within the week its day; older, the date ("12 Oct").
-    return dateTime.format(minutes < 6 * 24 * 60 ? '%a' : '%-d %b');
+    return dateTime.format(minutes < 6 * 24 * 60 ? '%a' : tr('%-d %b'));
 }
 
 /** A span of time as "1h 15m", "25m", "<1m" or "0m". */
 export function hoursMinutes(ms) {
     if (ms < 60000)
-        return ms > 0 ? '<1m' : '0m';
+        return ms > 0 ? tr('<1m') : tr('0m');
     const minutes = Math.round(ms / 60000);
     const hours = Math.floor(minutes / 60);
     if (!hours)
-        return `${minutes}m`;
-    return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
+        return tr`${minutes}m`;
+    return minutes % 60 ? tr`${hours}h ${minutes % 60}m` : tr`${hours}h`;
 }
 
 /** Human name for a pomodoro phase. */
 export function phaseName(phase) {
     return {
-        idle: 'Ready to focus',
-        focus: 'Focus',
-        short_break: 'Short break',
-        long_break: 'Long break',
+        idle: tr('Ready to focus'),
+        focus: tr('Focus'),
+        short_break: tr('Short break'),
+        long_break: tr('Long break'),
     }[phase] ?? phase;
 }
 

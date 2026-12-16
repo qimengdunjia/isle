@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -325,15 +326,15 @@ export const CalendarPage = GObject.registerClass({
         this._year = label('', 'isle-cal-year');
         title.add_child(this._monthName);
         title.add_child(this._year);
-        const titleButton = new St.Button({style_class: 'isle-cal-month-title', child: title, can_focus: true, accessible_name: 'Go to today', x_expand: true, x_align: Clutter.ActorAlign.START});
+        const titleButton = new St.Button({style_class: 'isle-cal-month-title', child: title, can_focus: true, accessible_name: tr('Go to today'), x_expand: true, x_align: Clutter.ActorAlign.START});
         titleButton.connect('clicked', () => this._goToToday());
         // Its text on the page's edge, as the other pages' titles; the pill it lights on hover reaches past it.
         onUiScale(titleButton, scale => (titleButton.translation_x = -4 * scale));
         header.add_child(titleButton);
         header.add_child(iconButton('isle-chevron-left-symbolic', 'isle-button-flat isle-cal-arrow',
-            () => this._moveMonth(-1), {size: 11, accessibleName: 'Previous month'}));
+            () => this._moveMonth(-1), {size: 11, accessibleName: tr('Previous month')}));
         header.add_child(iconButton('isle-chevron-right-symbolic', 'isle-button-flat isle-cal-arrow',
-            () => this._moveMonth(1), {size: 11, accessibleName: 'Next month'}));
+            () => this._moveMonth(1), {size: 11, accessibleName: tr('Next month')}));
         column.add_child(header);
 
         this._monthGrid = new MonthGrid({pick: day => this._select(day)});
@@ -352,23 +353,23 @@ export const CalendarPage = GObject.registerClass({
         this._dayName = label('', 'isle-cal-day-name', {x_expand: true});
         this._dayName.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         header.add_child(this._dayName);
-        this._todayButton = new St.Button({style_class: 'isle-cal-today', label: 'Today', can_focus: true, y_align: Clutter.ActorAlign.CENTER});
+        this._todayButton = new St.Button({style_class: 'isle-cal-today', label: tr('Today'), can_focus: true, y_align: Clutter.ActorAlign.CENTER});
         this._todayButton.connect('clicked', () => this._goToToday());
         header.add_child(this._todayButton);
         // While picking where new events go: back to the day, the field with them.
-        this._doneButton = new St.Button({style_class: 'isle-cal-today', label: 'Done', can_focus: true,
+        this._doneButton = new St.Button({style_class: 'isle-cal-today', label: tr('Done'), can_focus: true,
             y_align: Clutter.ActorAlign.CENTER, visible: false});
         this._doneButton.connect('clicked', () => this._setPicking(false));
         header.add_child(this._doneButton);
         this._worldButton = iconButton('isle-globe', 'isle-button-flat isle-cal-world-toggle',
-            () => this._setShowingWorld(!this._showingWorld), {size: 13, accessibleName: 'World clocks'});
+            () => this._setShowingWorld(!this._showingWorld), {size: 13, accessibleName: tr('World clocks')});
         this._worldButton.y_align = Clutter.ActorAlign.CENTER;
         this._worldButton.visible = false;
         // Drawn white: dimmed while off, as the tabs' icons.
         this._worldButton.child.opacity = 150;
         header.add_child(this._worldButton);
-        const accounts = this._formButton('Accounts', () => this._openAccounts(), {
-            glyph: 'isle-calendar', name: 'Calendar accounts, including Google Calendar',
+        const accounts = this._formButton(tr('Accounts'), () => this._openAccounts(), {
+            glyph: 'isle-calendar', name: tr('Calendar accounts, including Google Calendar'),
         });
         header.add_child(accounts);
         column.add_child(header);
@@ -406,7 +407,7 @@ export const CalendarPage = GObject.registerClass({
         // Where the event goes, in the field: an account's calendar or Isle's own, once there is a choice.
         // Shown once isled lists a calendar to pick (see `_syncTarget`).
         this._target = new St.BoxLayout({style_class: 'isle-cal-target', reactive: true, track_hover: true,
-            y_align: Clutter.ActorAlign.CENTER, accessible_name: 'Calendar for new events', visible: false});
+            y_align: Clutter.ActorAlign.CENTER, accessible_name: tr('Calendar for new events'), visible: false});
         this._targetDot = new St.Widget({style_class: 'isle-cal-target-dot', y_align: Clutter.ActorAlign.CENTER});
         this._targetName = label('', 'isle-cal-target-name');
         this._targetName.clutter_text.ellipsize = Pango.EllipsizeMode.END;
@@ -424,12 +425,12 @@ export const CalendarPage = GObject.registerClass({
         });
         this._addRow = new St.BoxLayout({style_class: 'isle-cal-controls'});
         this._addRow.add_child(this._entry);
-        this._clockButton = this._formButton('Time', () => this._pickTime(), {
-            glyph: 'isle-clock-symbolic', name: 'Pick event time',
+        this._clockButton = this._formButton(tr('Time'), () => this._pickTime(), {
+            glyph: 'isle-clock-symbolic', name: tr('Pick event time'),
         });
         this._addRow.add_child(this._clockButton);
         // There from the start, dimmed until there is a title: what saves the line is never a guess.
-        this._addButton = this._formButton('Add', () => this._add(), {name: 'Add event', primary: true});
+        this._addButton = this._formButton(tr('Add'), () => this._add(), {name: tr('Add event'), primary: true});
         setEnabled(this._addButton, false);
         this._addRow.add_child(this._addButton);
         column.add_child(this._addRow);
@@ -449,8 +450,8 @@ export const CalendarPage = GObject.registerClass({
         listArea.add_child(this._scroll);
         this._noEvents = new St.BoxLayout({...VERTICAL, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
             x_expand: true, y_expand: true});
-        this._noEvents.add_child(label('No events · add one above', 'isle-cal-empty', {x_align: Clutter.ActorAlign.CENTER}));
-        this._noAccounts = new St.Button({style_class: 'isle-cal-accounts', label: 'Connect Google Calendar',
+        this._noEvents.add_child(label(tr('No events · add one above'), 'isle-cal-empty', {x_align: Clutter.ActorAlign.CENTER}));
+        this._noAccounts = new St.Button({style_class: 'isle-cal-accounts', label: tr('Connect Google Calendar'),
             can_focus: true, x_align: Clutter.ActorAlign.CENTER, visible: false});
         this._noAccounts.connect('clicked', () => this._openAccounts());
         this._noEvents.add_child(this._noAccounts);
@@ -473,7 +474,7 @@ export const CalendarPage = GObject.registerClass({
 
         // The cities at a glance, as GNOME's calendar menu lists them; a click shows them in full.
         this._worldStrip = new St.Button({style_class: 'isle-cal-world-strip', can_focus: true, x_expand: true,
-            visible: false, accessible_name: 'World clocks'});
+            visible: false, accessible_name: tr('World clocks')});
         this._worldStrip.set_child(new St.BoxLayout({style_class: 'isle-cal-world-strip-box'}));
         this._worldStrip.connect('clicked', () => this._setShowingWorld(true));
         column.add_child(this._worldStrip);
@@ -645,7 +646,7 @@ export const CalendarPage = GObject.registerClass({
             const calendar = this._calendars.find(item => item.uid === source);
             return {
                 id: event.id ?? null,
-                title: event.summary || 'Untitled',
+                title: event.summary || tr('Untitled'),
                 start: event.date,
                 end: event.end,
                 allDay: +event.date === +startOfDay(event.date) && +event.end > +event.date &&
@@ -781,9 +782,9 @@ export const CalendarPage = GObject.registerClass({
     _renderDayHeader() {
         const day = this._selected;
         const offset = Math.round((day - this._today) / DAY_MS);
-        const name = {'-1': 'Yesterday', 0: 'Today', 1: 'Tomorrow'}[offset] ?? Format.localDateTime(day).format('%A');
-        this._dayName.text = this._picking ? 'New events go to'
-            : this._showingWorld ? 'World Clocks' : `${name}, ${Format.localDateTime(day).format('%-d %B')}`;
+        const name = {'-1': tr('Yesterday'), 0: tr('Today'), 1: tr('Tomorrow')}[offset] ?? Format.localDateTime(day).format('%A');
+        this._dayName.text = this._picking ? tr('New events go to')
+            : this._showingWorld ? tr('World Clocks') : `${name}, ${Format.localDateTime(day).format(tr('%-d %B'))}`;
         this._todayButton.visible = !this._showingWorld && !this._picking && (offset !== 0 || this._month.getMonth() !== this._today.getMonth() ||
             this._month.getFullYear() !== this._today.getFullYear());
         // An offline calendar's draft stays in Isle until its calendar can take it.
@@ -791,8 +792,8 @@ export const CalendarPage = GObject.registerClass({
             event.date === dayKey(day));
         // Times only from the Time row: the field takes the title alone.
         const hint = Date.now() >= (this._savedHereUntil ?? 0)
-            ? 'New event'
-            : waiting ? 'Offline · syncs once online' : 'Saved in Isle instead';
+            ? tr('New event')
+            : waiting ? tr('Offline · syncs once online') : tr('Saved in Isle instead');
         // Set only when it changes: St makes the hint's label anew each time.
         if (this._entry.hint_text !== hint)
             this._entry.hint_text = hint;
@@ -919,7 +920,7 @@ export const CalendarPage = GObject.registerClass({
             layout.set_text(shown, -1);
             return layout.get_pixel_size()[0] / caption.get_resource_scale();
         };
-        const past = typed + captionWidth(caption.text) - (wide ? this._widestCaption(captionWidth) : captionWidth('Time'));
+        const past = typed + captionWidth(caption.text) - (wide ? this._widestCaption(captionWidth) : captionWidth(tr('Time')));
         // The Time row only while a time is set: hidden, it must not set the usual width (it differed after one opening).
         const parts = [natural(this._dayHeader), natural(this._addRow) - past];
         if (wide)
@@ -951,7 +952,7 @@ export const CalendarPage = GObject.registerClass({
         const minute = Array.from({length: 60}, (_, n) => String(n).padStart(2, '0'))
             .reduce((widest, next) => (width(next) > width(widest) ? next : widest));
         const times = Array.from({length: 24}, (_, hour) => atTime(day, `${hour}:${minute}`));
-        let widest = Math.max(width('Check time'), width('All day'), ...times.map(time => width(timeText(time))));
+        let widest = Math.max(width(tr('Check time')), width(tr('All day')), ...times.map(time => width(timeText(time))));
         for (const [i, start] of times.entries()) {
             for (const end of times.slice(i))
                 widest = Math.max(widest, width(rangeText(start, end)));
@@ -1182,7 +1183,7 @@ export const CalendarPage = GObject.registerClass({
     _buildTargets() {
         this._targetList.destroy_all_children();
         const chosen = this._targetCalendar?.uid ?? 'isle';
-        const own = {uid: 'isle', name: 'Isle', account: 'On this computer', color: cssColor(OWN_COLOR)};
+        const own = {uid: 'isle', name: 'Isle', account: tr('On this computer'), color: cssColor(OWN_COLOR)};
         for (const calendar of [...this._calendars, own])
             this._targetList.add_child(this._targetRow(calendar, calendar.uid === chosen));
     }
@@ -1230,11 +1231,11 @@ export const CalendarPage = GObject.registerClass({
         wrapLines(title, Pango.EllipsizeMode.END);
         row.add_child(new Lines(title, TITLE_LINES, {y_align: Clutter.ActorAlign.CENTER}));
 
-        let when = 'All day';
+        let when = tr('All day');
         if (!event.allDay) {
             // An event that began on an earlier day shows when it ends.
             const startsToday = event.start >= startOfDay(this._selected);
-            when = startsToday ? timeText(event.start) : `until ${timeText(event.end)}`;
+            when = startsToday ? timeText(event.start) : tr`until ${timeText(event.end)}`;
             if (startsToday && event.end && event.end > event.start && event.end < addDays(startOfDay(this._selected), 1))
                 when = rangeText(event.start, event.end);
         }
@@ -1242,7 +1243,7 @@ export const CalendarPage = GObject.registerClass({
 
         if (editable(event)) {
             row.add_child(iconButton('isle-edit-symbolic', 'isle-button-flat isle-task-remove',
-                () => this._editEvent(event), {size: ROW_ACTION_SIZE - 6, accessibleName: `Edit ${event.title}`}));
+                () => this._editEvent(event), {size: ROW_ACTION_SIZE - 6, accessibleName: tr`Edit ${event.title}`}));
         } else if (hasEdits) {
             // The times stay in one column, a row that can't be edited or not.
             row.add_child(new St.Widget({width: px(ROW_ACTION_SIZE)}));
@@ -1255,10 +1256,10 @@ export const CalendarPage = GObject.registerClass({
                 removing = true;
                 await this.daemon.call('calendar', 'Remove', event.ownId);
                 removing = false;
-            }, {size: ROW_ACTION_SIZE - 6, accessibleName: `Remove ${event.title}`}));
+            }, {size: ROW_ACTION_SIZE - 6, accessibleName: tr`Remove ${event.title}`}));
         } else if (event.desktop) {
             row.add_child(iconButton('isle-trash', 'isle-button-flat isle-task-remove',
-                () => this._confirmDesktopRemoval(event), {size: ROW_ACTION_SIZE - 6, accessibleName: `Delete ${event.title}`}));
+                () => this._confirmDesktopRemoval(event), {size: ROW_ACTION_SIZE - 6, accessibleName: tr`Delete ${event.title}`}));
         } else if (hasActions) {
             row.add_child(new St.Widget({width: px(ROW_ACTION_SIZE)}));
         }
@@ -1267,25 +1268,25 @@ export const CalendarPage = GObject.registerClass({
 
     _confirmDesktopRemoval(event) {
         const form = this._openForm('delete');
-        const title = label(`Delete “${event.title}”?`, 'isle-cal-event-title');
+        const title = label(tr`Delete “${event.title}”?`, 'isle-cal-event-title');
         title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         form.add_child(title);
 
         const {source, uid, name} = event.desktop;
-        const status = label(`Remove from ${name}`, 'isle-cal-field-label');
+        const status = label(tr`Remove from ${name}`, 'isle-cal-field-label');
         status.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         form.add_child(status);
 
         const actions = new St.BoxLayout({style_class: 'isle-cal-controls', x_align: Clutter.ActorAlign.END});
-        const cancel = this._formButton('Cancel', () => this._closeForm());
-        const remove = this._formButton('Delete event', async () => {
+        const cancel = this._formButton(tr('Cancel'), () => this._closeForm());
+        const remove = this._formButton(tr('Delete event'), async () => {
             setEnabled(remove, false);
-            status.text = 'Deleting…';
+            status.text = tr('Deleting…');
             const {result, error} = await this.daemon.attemptQuietly('calendar', 'RemoveDesktop', source, uid);
             if (this._destroyed || this._form.get_first_child() !== form)
                 return;
             if (!result) {
-                status.text = error ? error[0].toUpperCase() + error.slice(1) : 'Could not delete event';
+                status.text = error ? error[0].toUpperCase() + error.slice(1) : tr('Could not delete event');
                 setEnabled(remove, true);
                 return;
             }
@@ -1306,7 +1307,7 @@ export const CalendarPage = GObject.registerClass({
                 Gio.Subprocess.new(['gnome-control-center', 'online-accounts'], Gio.SubprocessFlags.NONE);
             this.emit('request-close');
         } catch (error) {
-            Main.notify('Google Calendar', 'Open Online Accounts in GNOME Settings to manage your calendars.');
+            Main.notify(tr('Google Calendar'), tr('Open Online Accounts in GNOME Settings to manage your calendars.'));
             console.warn(`Isle: could not open Online Accounts: ${error.message}`);
         }
     }
@@ -1368,7 +1369,7 @@ export const CalendarPage = GObject.registerClass({
 
     _editEvent(event) {
         const form = this._openForm('edit');
-        const title = this._formEntry(event.title, 'Event title', 'Title', {x_expand: true});
+        const title = this._formEntry(event.title, tr('Event title'), tr('Title'), {x_expand: true});
         form.add_child(title);
         const dayBefore = dayKey(event.start);
         const startBefore = event.allDay ? '' : wallTime(event.start);
@@ -1378,20 +1379,20 @@ export const CalendarPage = GObject.registerClass({
         let date, start, end;
         if (!multiDay) {
             const fields = new St.BoxLayout({style_class: 'isle-cal-controls'});
-            date = this._formEntry(dayBefore, 'Date, YYYY-MM-DD', 'YYYY-MM-DD', {x_expand: true});
+            date = this._formEntry(dayBefore, tr('Date, YYYY-MM-DD'), 'YYYY-MM-DD', {x_expand: true});
             const time = {style_class: 'isle-entry isle-cal-form-entry isle-cal-form-time'};
-            start = this._formEntry(startBefore, 'Start time, HH:MM', 'All day', time);
-            end = this._formEntry(endBefore, 'End time, HH:MM', 'Optional', time);
-            this._labelField(fields, 'Date', date, {expand: true});
-            this._labelField(fields, 'Starts', start);
-            this._labelField(fields, 'Ends', end);
+            start = this._formEntry(startBefore, tr('Start time, HH:MM'), tr('All day'), time);
+            end = this._formEntry(endBefore, tr('End time, HH:MM'), tr('Optional'), time);
+            this._labelField(fields, tr('Date'), date, {expand: true});
+            this._labelField(fields, tr('Starts'), start);
+            this._labelField(fields, tr('Ends'), end);
             form.add_child(fields);
         } else {
-            form.add_child(label('Multi-day event · Edit title', 'isle-cal-field-label'));
+            form.add_child(label(tr('Multi-day event · Edit title'), 'isle-cal-field-label'));
         }
 
         const actions = new St.BoxLayout({style_class: 'isle-cal-controls'});
-        const status = label(event.desktop ? event.desktop.name : 'Isle Calendar', 'isle-cal-field-label', {x_expand: true});
+        const status = label(event.desktop ? event.desktop.name : tr('Isle Calendar'), 'isle-cal-field-label', {x_expand: true});
         status.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         actions.add_child(status);
         let saving = false;
@@ -1404,7 +1405,7 @@ export const CalendarPage = GObject.registerClass({
             const name = title.text.trim();
             const timingChanged = !multiDay && (day !== dayBefore || begin !== startBefore || finish !== endBefore);
             saving = true;
-            status.text = 'Saving…';
+            status.text = tr('Saving…');
             const {result, error} = event.desktop
                 ? await this.daemon.attemptQuietly('calendar', 'EditDesktop', event.desktop.source, event.desktop.uid,
                     name, timingChanged ? day : '', timingChanged ? begin : '', timingChanged ? finish : '')
@@ -1414,7 +1415,7 @@ export const CalendarPage = GObject.registerClass({
             saving = false;
             if (!result) {
                 // isled's words start lower case, as its errors do.
-                status.text = error ? error[0].toUpperCase() + error.slice(1) : 'Could not save event';
+                status.text = error ? error[0].toUpperCase() + error.slice(1) : tr('Could not save event');
                 return;
             }
             this._closeForm();
@@ -1426,11 +1427,11 @@ export const CalendarPage = GObject.registerClass({
             selected.setFullYear(year, month - 1, number);
             this._select(startOfDay(selected));
         };
-        actions.add_child(this._formButton('Cancel', () => {
+        actions.add_child(this._formButton(tr('Cancel'), () => {
             this._closeForm();
             this.emit('request-keyboard', false);
         }));
-        actions.add_child(this._formButton('Save changes', save, {primary: true}));
+        actions.add_child(this._formButton(tr('Save changes'), save, {primary: true}));
         form.add_child(actions);
         for (const field of multiDay ? [title] : [title, date, start, end])
             field.clutter_text.connect('activate', save);
@@ -1443,9 +1444,9 @@ export const CalendarPage = GObject.registerClass({
         const fields = new St.BoxLayout({style_class: 'isle-cal-controls', x_expand: true});
         this._timeFields = fields;
         const options = {style_class: 'isle-entry isle-cal-time-entry', onEscape: () => this._setEditingTime(false)};
-        this._startTime = this._formEntry('', 'Start time, HH:MM', 'HH:MM', options);
-        this._endTime = this._formEntry('', 'End time, HH:MM', 'Optional', options);
-        for (const [caption, entry] of [['Start', this._startTime], ['End', this._endTime]]) {
+        this._startTime = this._formEntry('', tr('Start time, HH:MM'), 'HH:MM', options);
+        this._endTime = this._formEntry('', tr('End time, HH:MM'), tr('Optional'), options);
+        for (const [caption, entry] of [[tr('Start'), this._startTime], [tr('End'), this._endTime]]) {
             const field = new St.BoxLayout({style_class: 'isle-cal-controls', y_align: Clutter.ActorAlign.CENTER});
             field.add_child(label(caption, 'isle-cal-field-label', {y_align: Clutter.ActorAlign.CENTER}));
             field.add_child(entry);
@@ -1453,7 +1454,7 @@ export const CalendarPage = GObject.registerClass({
         }
         row.add_child(fields);
         // A toggle: its tick lit and its fill lit while on.
-        this._allDay = this._formButton('All day', () => {
+        this._allDay = this._formButton(tr('All day'), () => {
             this._setQuickTime({...this._quickTime, allDay: !this._quickTime.allDay});
         }, {glyph: 'isle-check-symbolic'});
         this._allDayTick = this._allDay.child.get_first_child();
@@ -1515,19 +1516,19 @@ export const CalendarPage = GObject.registerClass({
         this._allDay.checked = allDay;
         // Faint while off, so it reads as a switch either way, and as wide.
         this._allDayTick.opacity = allDay ? 255 : 90;
-        this._allDay.accessible_name = `All day, ${allDay ? 'on' : 'off'}`;
-        let caption = 'Time';
+        this._allDay.accessible_name = tr`All day, ${allDay ? tr('on') : tr('off')}`;
+        let caption = tr('Time');
         if (allDay) {
-            caption = 'All day';
+            caption = tr('All day');
         } else if (time) {
             const at = minutes => atTime(this._selected, timeField(minutes));
             if (start === null || (time.end.trim() && (end === null || end <= start)))
-                caption = 'Check time';
+                caption = tr('Check time');
             else
                 caption = end === null ? timeText(at(start)) : rangeText(at(start), at(end));
         }
         this._clockButton.caption.text = caption;
-        this._clockButton.accessible_name = `Event time: ${caption}`;
+        this._clockButton.accessible_name = tr`Event time: ${caption}`;
         this._syncNeededWidth();
         // Any change of time takes back the error Add gave, and the room its line took.
         if (this._timeError.visible) {
@@ -1585,9 +1586,9 @@ export const CalendarPage = GObject.registerClass({
             const to = timeMinutes(time.end);
             let error = '';
             if (from === null || (time.end.trim() && to === null))
-                error = 'Use HH:MM in 24-hour time';
+                error = tr('Use HH:MM in 24-hour time');
             else if (to !== null && to <= from)
-                error = 'End time must be after start time';
+                error = tr('End time must be after start time');
             if (error) {
                 // Shown before the Time row is measured: the page grows by its line too (see `_syncExtraHeight`).
                 this._timeError.text = error;
@@ -1623,7 +1624,7 @@ export const CalendarPage = GObject.registerClass({
             if (this.active && +day === +this._selected && !this._entry.text && this._quickTime === null) {
                 this._entry.text = text;
                 this._setQuickTime(time);
-                this._entry.hint_text = 'Could not save event';
+                this._entry.hint_text = tr('Could not save event');
             }
             return;
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -26,12 +27,12 @@ const FOLD_MS = 220;
 
 /** What the island says of the network, by isled's `network`. */
 const NETWORK_NOTES = {
-    public: 'This network looks public · use your phone’s hotspot',
-    open: 'Open Wi-Fi: others nearby could see the files · try a hotspot',
-    unknown: 'Only share on a network you trust',
+    public: tr('This network looks public · use your phone’s hotspot'),
+    open: tr('Open Wi-Fi: others nearby could see the files · try a hotspot'),
+    unknown: tr('Only share on a network you trust'),
 };
 /** How to connect, one short step a line; the first says where (a network to avoid makes it a warning). */
-const STEPS = ['Same Wi-Fi as this computer, or its hotspot', 'Scan the code with the camera', 'Allow it here with the code it shows'];
+const STEPS = [tr('Same Wi-Fi as this computer, or its hotspot'), tr('Scan the code with the camera'), tr('Allow it here with the code it shows')];
 
 /** The QR code, black on white, each module whole device pixels so it is sharp at any scale. */
 export const PhoneCode = GObject.registerClass(
@@ -39,7 +40,7 @@ class PhoneCode extends St.DrawingArea {
     _init() {
         super._init({
             style_class: 'isle-phone-code',
-            accessible_name: 'Code to open the Shelf on your phone',
+            accessible_name: tr('Code to open the Shelf on your phone'),
             y_align: Clutter.ActorAlign.START,
         });
         this._rows = [];
@@ -107,7 +108,7 @@ export const PhoneView = GObject.registerClass({
             y_expand: true,
             y_align: Clutter.ActorAlign.FILL,
         });
-        this._title = label('Scan with your phone', 'isle-phone-title', {y_align: Clutter.ActorAlign.START});
+        this._title = label(tr('Scan with your phone'), 'isle-phone-title', {y_align: Clutter.ActorAlign.START});
         this.add_child(this._title);
 
         // Not connected yet: three numbered steps.
@@ -226,9 +227,9 @@ export const PhoneView = GObject.registerClass({
         this._noteText.text = note ?? '';
         this._fix = state?.firewall ?? null;
         this._copyRow.visible = !connected && Boolean(this._fix || this._url);
-        this._copyText.text = this._fix ? 'Phone can’t connect? ufw may block it' : 'Can’t scan? Send the link another way';
+        this._copyText.text = this._fix ? tr('Phone can’t connect? ufw may block it') : tr('Can’t scan? Send the link another way');
         if (!this._copiedTimer)
-            this._copy.label = this._fix ? 'Copy fix' : 'Copy link';
+            this._copy.label = this._fix ? tr('Copy fix') : tr('Copy link');
     }
 
     /** One row per item, in order, kept while its phone stays (refreshed in place); one whose phone went says
@@ -247,7 +248,7 @@ export const PhoneView = GObject.registerClass({
                 if (asks)
                     this._drop(key, row);
                 else
-                    this._leave(row, `${row._device} left`);
+                    this._leave(row, tr`${row._device} left`);
             }
         }
         items.forEach((item, index) => {
@@ -276,15 +277,15 @@ export const PhoneView = GObject.registerClass({
     _askRow({id, code, device, address}) {
         const row = new St.BoxLayout({style_class: 'isle-phone-row isle-phone-ask'});
         const words = new St.BoxLayout({...VERTICAL, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
-        words.add_child(label(`Code ${code}`, 'isle-phone-code-text'));
+        words.add_child(label(tr`Code ${code}`, 'isle-phone-code-text'));
         const what = label(`${device} · ${address}`, 'isle-phone-hint');
         wrapLines(what);
         words.add_child(what);
         row.add_child(words);
-        const deny = pillButton('Deny', 'isle-pill-small', () => this.emit('answer', id, false));
-        const allow = pillButton('Allow', 'isle-pill-small isle-pill-white isle-pill-decision', () => this.emit('answer', id, true));
-        deny.accessible_name = `Deny ${device} with code ${code}`;
-        allow.accessible_name = `Allow ${device} with code ${code}`;
+        const deny = pillButton(tr('Deny'), 'isle-pill-small', () => this.emit('answer', id, false));
+        const allow = pillButton(tr('Allow'), 'isle-pill-small isle-pill-white isle-pill-decision', () => this.emit('answer', id, true));
+        deny.accessible_name = tr`Deny ${device} with code ${code}`;
+        allow.accessible_name = tr`Allow ${device} with code ${code}`;
         row.add_child(deny);
         row.add_child(allow);
         return row;
@@ -302,8 +303,8 @@ export const PhoneView = GObject.registerClass({
         row._remove = iconButton('isle-close-symbolic', 'isle-phone-remove', () => {
             this._removing.add(id);
             this.emit('remove', id);
-            this._leave(row, `✓ ${row._device} disconnected`);
-        }, {size: 10, accessibleName: `Take ${device} off`});
+            this._leave(row, tr`✓ ${row._device} disconnected`);
+        }, {size: 10, accessibleName: tr`Take ${device} off`});
         row.add_child(row._remove);
         this._refresh(row, phone);
         return row;
@@ -314,7 +315,7 @@ export const PhoneView = GObject.registerClass({
         if (row._leaving)
             return;
         row._device = device;
-        row._text.text = here ? `${device} · ${address}` : `${device} · ${address} · away`;
+        row._text.text = here ? `${device} · ${address}` : tr`${device} · ${address} · away`;
         if (here) {
             row._dot.add_style_class_name('on');
             row.remove_style_class_name('isle-phone-away');
@@ -377,7 +378,7 @@ export const PhoneView = GObject.registerClass({
         if (!text)
             return;
         St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
-        this._copy.label = 'Copied';
+        this._copy.label = tr('Copied');
         this._cancelCopied();
         this._copiedTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, COPIED_MS, () => {
             this._copiedTimer = 0;

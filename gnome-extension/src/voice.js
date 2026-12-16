@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -30,7 +31,7 @@ import {cornerClose, icon, iconButton, pillButton, revealClose, wrapLines} from 
 /** Sizes in CSS pixels (see `px`). */
 const FACE_SIZE = 36;
 /** Steps that read oddly once over, as they are kept in the list of steps done. */
-const DONE_AS = {'Asking to run it…': 'Asked to run it'};
+const DONE_AS = {[tr('Asking to run it…')]: tr('Asked to run it')};
 /** The pill while listening, and the panel an answer and the conversation open into: as wide as the open island. */
 const LISTENING_WIDTH = 280;
 const ANSWER_WIDTH = 600;
@@ -58,9 +59,9 @@ const FADE_IN_DELAY_MS = 40;
 const STILL_WORKING_S = 8;
 /** What to try, under an empty field: the chip, the words it puts in, and whether it asks at once. */
 const IDEAS = [
-    ['Today’s plan', 'What’s on my calendar today?', true],
-    ['Install an app…', 'Install ', false],
-    ['Find a file…', 'Find ', false],
+    [tr('Today’s plan'), tr('What’s on my calendar today?'), true],
+    [tr('Install an app…'), tr('Install '), false],
+    [tr('Find a file…'), tr('Find '), false],
 ];
 /** "New chat · Undo" stays this long (ms); the old chat is deleted only after it. */
 export const UNDO_MS = 5000;
@@ -257,7 +258,7 @@ export const VoiceView = GObject.registerClass({
         this._faceButton = new St.Button({
             style_class: 'isle-voice-orb',
             child: this._face,
-            accessible_name: 'Speak',
+            accessible_name: tr('Speak'),
             y_align: Clutter.ActorAlign.CENTER,
         });
         this._faceButton.connect('clicked', () => this.emit(this.typing ? 'speak' : 'orb-clicked'));
@@ -279,12 +280,12 @@ export const VoiceView = GObject.registerClass({
         heardRow.add_child(this._earlier);
         heardRow.add_child(this._heard);
         this._heardButton = new St.Button({child: heardRow, style_class: 'isle-voice-heard-button', reactive: false,
-            x_align: Clutter.ActorAlign.START, accessible_name: 'Show the conversation'});
+            x_align: Clutter.ActorAlign.START, accessible_name: tr('Show the conversation')});
         this._heardButton.connect('clicked', () => this.openChat());
         // After +: the old conversation can come back for a moment.
         this._undo = new St.BoxLayout({style_class: 'isle-voice-undo', visible: false});
-        this._undo.add_child(new St.Label({text: 'Started a new chat', style_class: 'isle-voice-undo-text', y_align: Clutter.ActorAlign.CENTER}));
-        this._undo.add_child(pillButton('Undo', 'isle-pill-small isle-voice-undo-button', () => {
+        this._undo.add_child(new St.Label({text: tr('Started a new chat'), style_class: 'isle-voice-undo-text', y_align: Clutter.ActorAlign.CENTER}));
+        this._undo.add_child(pillButton(tr('Undo'), 'isle-pill-small isle-voice-undo-button', () => {
             this.showUndo(false);
             this.emit('undo-new-chat');
         }));
@@ -304,9 +305,9 @@ export const VoiceView = GObject.registerClass({
         for (const label of [this._text, this._hint])
             wrapLines(label);
         // Not wider than its label, at the start of the line.
-        this._signIn = pillButton('Sign in', 'isle-pill-small isle-voice-sign-in', () => this.emit('sign-in'));
+        this._signIn = pillButton(tr('Sign in'), 'isle-pill-small isle-voice-sign-in', () => this.emit('sign-in'));
         this._signIn.x_align = Clutter.ActorAlign.START;
-        this._setUp = pillButton('Set up', 'isle-pill-small isle-voice-sign-in', () => this.emit('set-up'));
+        this._setUp = pillButton(tr('Set up'), 'isle-pill-small isle-voice-sign-in', () => this.emit('set-up'));
         this._setUp.x_align = Clutter.ActorAlign.START;
         /** The steps of the request being worked on, done ones first. */
         this._steps = [];
@@ -330,7 +331,7 @@ export const VoiceView = GObject.registerClass({
         this.provider = '';
         this._images = [];
         this._attachments = new St.BoxLayout({style_class: 'isle-voice-attachments', x_align: Clutter.ActorAlign.START, visible: false});
-        this._entry = new St.Entry({style_class: 'isle-voice-entry', hint_text: 'Ask anything…', can_focus: true,
+        this._entry = new St.Entry({style_class: 'isle-voice-entry', hint_text: tr('Ask anything…'), can_focus: true,
             x_expand: true, visible: false});
         const caret = this._entry.clutter_text;
         caret.connect('activate', () => this._send());
@@ -377,9 +378,9 @@ export const VoiceView = GObject.registerClass({
         this._action = new St.Widget({layout_manager: new Clutter.BinLayout(), y_align: Clutter.ActorAlign.CENTER});
         onUiScale(this._action, scale => this._action.set_size(ACTION_SIZE * scale, ACTION_SIZE * scale));
         this._typeButton = iconButton('isle-keyboard-symbolic', 'isle-voice-action', () => this.emit('type-requested'),
-            {accessibleName: 'Type instead'});
+            {accessibleName: tr('Type instead')});
         this._stop = iconButton('isle-stop-symbolic', 'isle-voice-action isle-voice-stop', () => this.emit('stop'),
-            {size: 12, accessibleName: 'Stop'});
+            {size: 12, accessibleName: tr('Stop')});
         for (const button of [this._typeButton, this._stop]) {
             button.set_pivot_point(0.5, 0.5);
             this._action.add_child(button);
@@ -450,13 +451,13 @@ export const VoiceView = GObject.registerClass({
         const [top, main, dim, markdown] = {
             // The first time it opens it greets you.
             listening: [this.followUp ?? '', this._listeningText(), this._micWaiting || !this.greeting],
-            transcribing: [this.followUp ?? '', 'One moment…', true],
+            transcribing: [this.followUp ?? '', tr('One moment…'), true],
             // Its answer as it writes it; else an agent's step as it happens ("Searching ~/Downloads for
             // “ttd”…"), else thinking.
-            thinking: [heard, clip(state.draft ?? '') || step || 'Thinking…', !state.draft, Boolean(state.draft)],
+            thinking: [heard, clip(state.draft ?? '') || step || tr('Thinking…'), !state.draft, Boolean(state.draft)],
             acting: [heard, step, true],
             reply: [heard, clip(reply), false, true],
-            error: [heard, state.error || 'Something went wrong', false],
+            error: [heard, state.error || tr('Something went wrong'), false],
         }[state.phase] ?? ['', '', true];
         this._heard.text = top;
         this._heardButton.visible = Boolean(top) && !this.chatOpen;
@@ -737,7 +738,7 @@ export const VoiceView = GObject.registerClass({
         }
         // Use the selected capture, never a later clipboard selection or a different draft.
         const pending = this._captureRead = new Gio.Cancellable();
-        this._showNote('Attaching screenshot…');
+        this._showNote(tr('Attaching screenshot…'));
         try {
             const bytes = await screenshotAttachment(file, pending);
             if (pending.is_cancelled() || !this.typing)
@@ -749,7 +750,7 @@ export const VoiceView = GObject.registerClass({
                 this._addImage(bytes, bytes.get_data());
         } catch {
             if (!pending.is_cancelled() && this.typing)
-                this._showNote('Could not read the screenshot. Paste it with Ctrl+V instead.');
+                this._showNote(tr('Could not read the screenshot. Paste it with Ctrl+V instead.'));
         } finally {
             if (pending === this._captureRead)
                 this._captureRead = null;
@@ -833,7 +834,7 @@ export const VoiceView = GObject.registerClass({
             this.emit('size-changed');
             if (this.typing)
                 this._entry.grab_key_focus();
-        }, {size: 10, accessibleName: 'Remove image'});
+        }, {size: 10, accessibleName: tr('Remove image')});
         onUiScale(remove, scale => remove.set_translation(16 * scale, -16 * scale, 0));
         card.add_child(remove);
         this._attachments.add_child(card);
@@ -875,7 +876,7 @@ export const VoiceView = GObject.registerClass({
         this._sendShows = shows;
         this._sendIcon.gicon = icon(shows === 'send' ? 'isle-send-symbolic' : 'isle-mic-symbolic');
         this._sendButton.style_class = shows === 'send' ? 'isle-voice-send' : 'isle-voice-send isle-voice-send-mic';
-        this._sendButton.accessible_name = shows === 'send' ? 'Send' : 'Speak instead';
+        this._sendButton.accessible_name = shows === 'send' ? tr('Send') : tr('Speak instead');
         if (!St.Settings.get().enable_animations || !this._sendButton.mapped)
             return;
         this._sendButton.remove_all_transitions();
@@ -936,7 +937,7 @@ export const VoiceView = GObject.registerClass({
 
     /** The dim line while it listens. */
     _listeningText() {
-        return this._micWaiting ? 'Getting ready…' : this.greeting ?? 'Listening…';
+        return this._micWaiting ? tr('Getting ready…') : this.greeting ?? tr('Listening…');
     }
 
     /** Whether the pointer is on the island: an answer then shows its × (see `_syncClose`). */
@@ -1153,7 +1154,7 @@ export const VoiceView = GObject.registerClass({
     _syncStill() {
         const now = Date.now() / 1000;
         const working = WORKING.includes(this._phase) && !this._card.visible;
-        const text = working && now - this._stepAt > STILL_WORKING_S ? `Still working · ${elapsed(now - this._workingAt)}` : '';
+        const text = working && now - this._stepAt > STILL_WORKING_S ? tr`Still working · ${elapsed(now - this._workingAt)}` : '';
         if (text === this._stillShown)
             return;
         const resize = Boolean(text) !== Boolean(this._stillShown);
@@ -1263,7 +1264,7 @@ export function openSetUp(model, shortcut = 'Super+I') {
     const program = GLib.find_program_in_path('isle-setup-voice') ??
         GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'isle-setup-voice']);
     // What to do next, naming the shortcut as set (passed as an argument, never part of the script).
-    const next = shortcut ? `Press ${shortcut} and speak.` : 'Press the mic in the island and speak.';
+    const next = shortcut ? tr`Press ${shortcut} and speak.` : tr('Press the mic in the island and speak.');
     return GLib.file_test(program, GLib.FileTest.IS_EXECUTABLE) && inTerminal(['bash', '-c', SET_UP, 'isle', next,
         program, ...model ? [model] : []]);
 }
@@ -1283,8 +1284,8 @@ const SIGN_IN = {
 /** What to do when no terminal could be opened to sign in. */
 export function signInHint(provider) {
     if (provider === 'pi')
-        return 'Open a terminal, type “pi”, then “/login” to sign in, then ask again.';
-    return `Open a terminal, type “${(SIGN_IN[provider] ?? SIGN_IN.agy).join(' ')}” to sign in, then ask again.`;
+        return tr('Open a terminal, type “pi”, then “/login” to sign in, then ask again.');
+    return tr`Open a terminal, type “${(SIGN_IN[provider] ?? SIGN_IN.agy).join(' ')}” to sign in, then ask again.`;
 }
 
 /** The AI picked in Settings and the model picked for each, as isled reads them. */
@@ -1333,7 +1334,7 @@ function typeInTerminal(command) {
 }
 
 /** The greeting it opens with; it understands any language spoken back. */
-export const GREETING = 'How can I help?';
+export const GREETING = tr('How can I help?');
 
 /** Starts `argv` (systemd-run; for root, GNOME's password dialog shows first): whether it started. */
 function startUnit(argv) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import Cairo from 'cairo';
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
@@ -24,15 +25,15 @@ const TIME_GAP_MS = 5 * 60000;
 const BUBBLE_MAX = 420;
 /** What a risk badge says, and its icon (see `risksOf` in isled). */
 const RISKS = {
-    removes: ['isle-trash', 'Removes files or apps'],
-    internet: ['isle-link', 'Runs a script from the web'],
-    root: ['isle-lock-symbolic', 'Needs your password'],
+    removes: ['isle-trash', tr('Removes files or apps')],
+    internet: ['isle-link', tr('Runs a script from the web')],
+    root: ['isle-lock-symbolic', tr('Needs your password')],
 };
 const STATUS = {
-    done: ['isle-check-symbolic', 'Done', 'isle-card-done'],
-    failed: ['isle-close-symbolic', 'Failed', 'isle-card-failed'],
-    denied: ['isle-close-symbolic', 'Denied', 'isle-card-denied'],
-    stopped: ['isle-stop-symbolic', 'Stopped', 'isle-card-denied'],
+    done: ['isle-check-symbolic', tr('Done'), 'isle-card-done'],
+    failed: ['isle-close-symbolic', tr('Failed'), 'isle-card-failed'],
+    denied: ['isle-close-symbolic', tr('Denied'), 'isle-card-denied'],
+    stopped: ['isle-stop-symbolic', tr('Stopped'), 'isle-card-denied'],
 };
 
 // A label in one call.
@@ -110,7 +111,7 @@ function copyable(actor, copied, settled, rest = '') {
 // A command as one press: a click copies all of it, as a terminal's copy button would.
 function copyButton(child, command, copied) {
     const button = new St.Button({child, style_class: 'isle-copy-button', x_expand: true, can_focus: true,
-        accessible_name: 'Copy the command'});
+        accessible_name: tr('Copy the command')});
     button.connect('clicked', () => {
         copy(command());
         copied();
@@ -317,9 +318,9 @@ export const CommandCard = GObject.registerClass({
         this._foot = new St.BoxLayout({style_class: 'isle-card-foot'});
         this._risks = new St.BoxLayout({style_class: 'isle-card-risks', x_expand: true, y_align: Clutter.ActorAlign.CENTER});
         this._foot.add_child(this._risks);
-        this._stopButton = keyButton('Stop', null, 'isle-card-ghost', () => this._stop());
-        this._deny = keyButton('Deny', 'esc', 'isle-card-ghost', () => this.decide(false));
-        this._run = keyButton('Run', '↩', 'isle-card-run', () => this.decide(true));
+        this._stopButton = keyButton(tr('Stop'), null, 'isle-card-ghost', () => this._stop());
+        this._deny = keyButton(tr('Deny'), 'esc', 'isle-card-ghost', () => this.decide(false));
+        this._run = keyButton(tr('Run'), '↩', 'isle-card-run', () => this.decide(true));
         for (const button of [this._stopButton, this._deny, this._run])
             this._foot.add_child(button);
         this.add_child(this._foot);
@@ -346,7 +347,7 @@ export const CommandCard = GObject.registerClass({
         const ended = !waiting && !running;
         this._title.text = card.why;
         // Waiting, the line under the title says what to know; running, how long it has been at it.
-        this._subtitle.text = waiting ? card.detail ?? '' : running ? `Running · ${elapsed(card.seconds ?? 0)}` : '';
+        this._subtitle.text = waiting ? card.detail ?? '' : running ? tr`Running · ${elapsed(card.seconds ?? 0)}` : '';
         this._subtitle.visible = Boolean(this._subtitle.text);
         this._command.clutter_text.set_markup(shellMarkup(card.command));
         this._commandText = card.command;
@@ -358,7 +359,7 @@ export const CommandCard = GObject.registerClass({
         if (!running)
             this._disarmStop();
         if (running && this._stopArmed) {
-            this._risks.add_child(riskRow('removes', 'isle-warning-symbolic', 'May leave it half installed'));
+            this._risks.add_child(riskRow('removes', 'isle-warning-symbolic', tr('May leave it half installed')));
         } else if (waiting) {
             // One is enough beside the buttons: the most telling (see RISKS), removing before the web before a password.
             const risk = Object.keys(RISKS).find(key => card.risks?.includes(key));
@@ -428,10 +429,10 @@ export const CommandCard = GObject.registerClass({
     _showStop(armed) {
         if (this._destroyed)
             return;
-        this._stopButton.label_actor.text = armed ? 'Stop anyway' : 'Stop';
+        this._stopButton.label_actor.text = armed ? tr('Stop anyway') : tr('Stop');
         this._risks.destroy_all_children();
         if (armed)
-            this._risks.add_child(riskRow('removes', 'isle-warning-symbolic', 'May leave it half installed'));
+            this._risks.add_child(riskRow('removes', 'isle-warning-symbolic', tr('May leave it half installed')));
     }
 
     // "Copied" for a moment where the card says how it is going: under the title, or at the line's end.
@@ -443,7 +444,7 @@ export const CommandCard = GObject.registerClass({
             GLib.source_remove(this._copiedTimer);
         else
             this._beforeCopied = {label, shown, wasVisible};
-        label.text = 'Copied';
+        label.text = tr('Copied');
         label.visible = true;
         label.add_style_class_name('isle-card-copied');
         if (label === this._statusText)
@@ -494,12 +495,12 @@ export const ChatView = GObject.registerClass({
     _init() {
         super._init({...VERTICAL, style_class: 'isle-chat', x_expand: true});
         const header = new St.BoxLayout({style_class: 'isle-chat-header'});
-        this._title = label('Chat', 'isle-chat-title', {x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+        this._title = label(tr('Chat'), 'isle-chat-title', {x_expand: true, y_align: Clutter.ActorAlign.CENTER});
         header.add_child(this._title);
         header.add_child(iconButton('isle-plus-symbolic', 'isle-button-flat isle-chat-new', () => this.emit('new-chat'),
-            {size: 13, accessibleName: 'New chat'}));
+            {size: 13, accessibleName: tr('New chat')}));
         header.add_child(iconButton('isle-chevron-down-symbolic', 'isle-button-flat isle-chat-new', () => this.emit('close'),
-            {size: 13, accessibleName: 'Hide the conversation'}));
+            {size: 13, accessibleName: tr('Hide the conversation')}));
         this.add_child(header);
         this._list = new St.BoxLayout({...VERTICAL, style_class: 'isle-chat-list', x_expand: true});
         this._scroll = new St.ScrollView({
@@ -603,7 +604,7 @@ export const ChatView = GObject.registerClass({
                 made.row.ease({opacity: 255, duration: 260, delay, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
             }
         }
-        this._title.text = 'Conversation';
+        this._title.text = tr('Conversation');
     }
 
     /** Makes the rows of the messages before those made, up to about twice what the conversation shows, above them;
@@ -620,7 +621,7 @@ export const ChatView = GObject.registerClass({
             this._first--;
             height += made.row.get_preferred_height(width)[1] + (made.time?.get_preferred_height(width)[1] ?? 0);
         }
-        this._title.text = 'Conversation';
+        this._title.text = tr('Conversation');
         this._measuredFor = null;
         // Made above what shows: it stays where it is (see the adjustment's `upper`).
         this._prepended = keepPlace && height > 0;
@@ -729,13 +730,13 @@ export const ChatView = GObject.registerClass({
 
     // "Copied", in the title's place for a moment.
     _copied() {
-        this._title.text = 'Copied';
+        this._title.text = tr('Copied');
         this._title.add_style_class_name('isle-chat-copied');
         if (this._copiedTimer)
             GLib.source_remove(this._copiedTimer);
         this._copiedTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, COPIED_MS, () => {
             this._copiedTimer = 0;
-            this._title.text = 'Conversation';
+            this._title.text = tr('Conversation');
             this._title.remove_style_class_name('isle-chat-copied');
             return GLib.SOURCE_REMOVE;
         });

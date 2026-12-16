@@ -1,50 +1,51 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 /** What actions run mid-way do, for the island: "Opening Files…", or how many there are. */
 export function describeActions(actions = []) {
     const [first] = actions;
     if (!first)
-        return 'Working…';
+        return tr('Working…');
     // On unless the action says off.
-    const turning = (name, on) => `Turning ${name} ${on === false ? 'off' : 'on'}…`;
+    const turning = (name, on) => tr`Turning ${name} ${on === false ? tr('off') : tr('on')}…`;
     const what = {
-        open_app: `Opening ${first.app ?? 'the app'}…`,
-        open_url: 'Opening the page…',
-        open_file: 'Opening the file…',
-        reveal_file: 'Showing the file in Files…',
-        open_folder: 'Opening the folder…',
-        chrome_profile: 'Opening Chrome…',
-        window: 'Moving the window…',
-        arrange: 'Arranging the windows…',
-        play_music: 'Playing music…',
-        media: 'Controlling the music…',
-        close_app: `Closing ${first.app ?? 'the app'}…`,
-        volume: Number.isFinite(first.level) ? `Setting the volume to ${first.level}%…` : 'Changing the volume…',
-        brightness: Number.isFinite(first.level) ? `Setting the brightness to ${first.level}%…` : 'Changing the brightness…',
+        open_app: tr`Opening ${first.app ?? tr('the app')}…`,
+        open_url: tr('Opening the page…'),
+        open_file: tr('Opening the file…'),
+        reveal_file: tr('Showing the file in Files…'),
+        open_folder: tr('Opening the folder…'),
+        chrome_profile: tr('Opening Chrome…'),
+        window: tr('Moving the window…'),
+        arrange: tr('Arranging the windows…'),
+        play_music: tr('Playing music…'),
+        media: tr('Controlling the music…'),
+        close_app: tr`Closing ${first.app ?? tr('the app')}…`,
+        volume: Number.isFinite(first.level) ? tr`Setting the volume to ${first.level}%…` : tr('Changing the volume…'),
+        brightness: Number.isFinite(first.level) ? tr`Setting the brightness to ${first.level}%…` : tr('Changing the brightness…'),
         wifi: turning('Wi-Fi', first.on),
-        bluetooth: turning('Bluetooth', first.on),
-        dnd: turning('Do Not Disturb', first.on),
-        dark_mode: turning('dark style', first.on),
-        night_light: turning('Night Light', first.on),
-        power_mode: 'Switching the power mode…',
-        settings: 'Opening Settings…',
-        add_task: 'Adding a to-do…',
-        done_task: 'Ticking off the to-do…',
-        remove_task: 'Removing the to-do…',
-        add_event: 'Adding it to your calendar…',
-        remove_event: 'Removing the event…',
-        remind: 'Setting a reminder…',
-        cancel_reminder: 'Cancelling the reminder…',
-        focus: 'Starting the timer…',
-        terminal: 'Opening a terminal…',
-        run: 'Asking to run it…',
-        notifications: 'Opening your notifications…',
-        screenshot: 'Taking a screenshot…',
-        lock: 'Locking the screen…',
-        write: 'Typing it out…',
-    }[first.type] ?? 'Working on it…';
-    return actions.length > 1 ? `${what.replace(/…$/, '')} and ${actions.length - 1} more…` : what;
+        bluetooth: turning(tr('Bluetooth'), first.on),
+        dnd: turning(tr('Do Not Disturb'), first.on),
+        dark_mode: turning(tr('dark style'), first.on),
+        night_light: turning(tr('Night Light'), first.on),
+        power_mode: tr('Switching the power mode…'),
+        settings: tr('Opening Settings…'),
+        add_task: tr('Adding a to-do…'),
+        done_task: tr('Ticking off the to-do…'),
+        remove_task: tr('Removing the to-do…'),
+        add_event: tr('Adding it to your calendar…'),
+        remove_event: tr('Removing the event…'),
+        remind: tr('Setting a reminder…'),
+        cancel_reminder: tr('Cancelling the reminder…'),
+        focus: tr('Starting the timer…'),
+        terminal: tr('Opening a terminal…'),
+        run: tr('Asking to run it…'),
+        notifications: tr('Opening your notifications…'),
+        screenshot: tr('Taking a screenshot…'),
+        lock: tr('Locking the screen…'),
+        write: tr('Typing it out…'),
+    }[first.type] ?? tr('Working on it…');
+    return actions.length > 1 ? tr`${what.replace(/…$/, '')} and ${actions.length - 1} more…` : what;
 }
 
 /** What isled's runner wraps each command in (see tasks.rs); a command to start must use exactly this. */
@@ -260,10 +261,10 @@ const READS_NO_PICTURES = {grok: 'Grok', pi: 'Pi', agy: 'Antigravity'};
 export function pictureRefusal(provider, count, bytes = 0) {
     const name = READS_NO_PICTURES[provider];
     if (name)
-        return `${name} can’t read pictures. Ask in words, or pick Claude Code, Codex or opencode in Settings → Assistant.`;
+        return tr`${name} can’t read pictures. Ask in words, or pick Claude Code, Codex or opencode in Settings → Assistant.`;
     if (count >= MAX_IMAGES)
-        return `Up to ${MAX_IMAGES} pictures go with one request. Remove one to add another.`;
+        return tr`Up to ${MAX_IMAGES} pictures go with one request. Remove one to add another.`;
     if (bytes > MAX_IMAGE_BYTES)
-        return `That picture is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB. Copy a smaller one, or a part of it.`;
+        return tr`That picture is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB. Copy a smaller one, or a part of it.`;
     return null;
 }

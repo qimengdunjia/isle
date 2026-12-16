@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
@@ -28,12 +29,12 @@ const INTRO_MS = 3000;
 
 /** What the view says when there are no lines to show. */
 const STATES = {
-    loading: {dots: true, title: 'Looking for lyrics'},
-    not_found: {icon: 'isle-lyrics', title: 'No lyrics for this song', hint: 'Not on LRCLIB'},
-    instrumental: {icon: 'isle-music', title: 'Instrumental', hint: 'Nothing to sing along to'},
-    off: {icon: 'isle-lyrics', title: 'Lyrics are off', hint: 'Turn them on in Isle’s settings'},
-    error: {icon: 'isle-lyrics', title: 'Can’t reach the lyrics', hint: 'Check your connection · trying again soon'},
-    unavailable: {icon: 'isle-lyrics', title: 'Lyrics are busy right now', hint: 'Trying again in a moment'},
+    loading: {dots: true, title: tr('Looking for lyrics')},
+    not_found: {icon: 'isle-lyrics', title: tr('No lyrics for this song'), hint: tr('Not on LRCLIB')},
+    instrumental: {icon: 'isle-music', title: tr('Instrumental'), hint: tr('Nothing to sing along to')},
+    off: {icon: 'isle-lyrics', title: tr('Lyrics are off'), hint: tr('Turn them on in Isle’s settings')},
+    error: {icon: 'isle-lyrics', title: tr('Can’t reach the lyrics'), hint: tr('Check your connection · trying again soon')},
+    unavailable: {icon: 'isle-lyrics', title: tr('Lyrics are busy right now'), hint: tr('Trying again in a moment')},
 };
 
 /** Three dots that breathe while the singing pauses. */

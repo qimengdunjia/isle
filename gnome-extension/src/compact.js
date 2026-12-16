@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -856,9 +857,9 @@ export const CompactView = GObject.registerClass({
         // Lit with the time gone, from 12 o'clock clockwise (Ring).
         ring.progress = 1 - leftOf(pomodoro, now);
         const remaining = pomodoro.running ? Math.max(0, pomodoro.ends_at_ms - now) : pomodoro.remaining_ms;
-        ring.accessible_name = `${Format.phaseName(pomodoro.phase)}, ${Format.duration(remaining)} left${pomodoro.running ? '' : ', paused'}`;
+        ring.accessible_name = tr`${Format.phaseName(pomodoro.phase)}, ${Format.duration(remaining)} left${pomodoro.running ? '' : tr(', paused')}`;
         // Whole minutes, rounded up: "1m" in the last minute.
-        const minutes = `${Math.ceil(remaining / 60000)}m`;
+        const minutes = tr`${Math.ceil(remaining / 60000)}m`;
         if (this._countdown.text !== minutes) {
             const length = this._countdown.text.length;
             this._countdown.text = minutes;

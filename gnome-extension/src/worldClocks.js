@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import GWeather from 'gi://GWeather?version=4.0';
@@ -80,5 +81,5 @@ export function dayText(timezone, now = GLib.DateTime.new_now_local()) {
     // A day number that orders dates across years.
     const key = d => d.get_year() * 400 + d.get_day_of_year();
     const diff = key(there) - key(now);
-    return diff > 0 ? 'Tomorrow' : diff < 0 ? 'Yesterday' : '';
+    return diff > 0 ? tr('Tomorrow') : diff < 0 ? tr('Yesterday') : '';
 }

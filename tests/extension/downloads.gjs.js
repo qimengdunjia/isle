@@ -13,6 +13,8 @@ GLib.mkdir_with_parents(`${home}/.config`, 0o755);
 GLib.file_set_contents(`${home}/.config/user-dirs.dirs`, 'XDG_DOWNLOAD_DIR="$HOME/Deep/Down/Downloads"\n');
 const {isShelfCopy, numbered, saveToDownloads} = await import('../../gnome-extension/src/downloads.js');
 
+// 按运行测试的系统语言校验实际文案。
+const chinese = GLib.get_language_names()[0].startsWith('zh');
 let failures = 0;
 function check(what, actual, expected) {
     if (JSON.stringify(actual) === JSON.stringify(expected))
@@ -53,7 +55,7 @@ try {
 } catch (e) {
     reason = e.message;
 }
-check('a file gone', reason, 'It is no longer on the Shelf');
+check('a file gone', reason, chinese ? '已不在暂存架中' : 'It is no longer on the Shelf');
 
 // Another program takes the free name just as Isle goes to write it, and Isle's copy then fails: that
 // program's file is never deleted, and Isle's half file is.
@@ -79,7 +81,7 @@ try {
 Gio.File.prototype.create_async = realCreate;
 Gio.OutputStream.prototype.splice_finish = realSplice;
 check('the race: their file kept', raced && read(raced), 'theirs');
-check('the race: the reason', reason, 'Not enough space in Downloads');
+check('the race: the reason', reason, chinese ? '下载文件夹空间不足' : 'Not enough space in Downloads');
 GLib.usleep(200000);
 check('the race: no half file of Isle\u2019s', GLib.file_test(`${downloads}/Photo (6).jpg`, GLib.FileTest.EXISTS), false);
 
@@ -101,7 +103,7 @@ try {
 } catch (e) {
     reason = e.message;
 }
-check('a file that can\u2019t be read', reason, 'It can\u2019t be read');
+check('a file that can\u2019t be read', reason, chinese ? '无法读取' : 'It can\u2019t be read');
 check('nothing left of it', GLib.file_test(`${downloads}/Locked.jpg`, GLib.FileTest.EXISTS), false);
 
 // Downloads that can't be read or written: said so at once, not after 999 names.
@@ -114,7 +116,7 @@ try {
     reason = e.message;
 }
 GLib.chmod(downloads, 0o755);
-check('Downloads that can\u2019t be written', reason, 'Downloads can\u2019t be written to');
+check('Downloads that can\u2019t be written', reason, chinese ? '无法写入下载文件夹' : 'Downloads can\u2019t be written to');
 check('said at once', (GLib.get_monotonic_time() - started) < 2e6, true);
 
 GLib.spawn_command_line_sync(`rm -rf ${GLib.shell_quote(home)}`);

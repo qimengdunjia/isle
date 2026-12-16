@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -137,7 +138,7 @@ export class CallMonitor extends Signals.EventEmitter {
     /** The call's service ("Google Meet") once its window named one, else its app's name. */
     get name() {
         const stream = isEngineName(this._streamName) ? null : this._streamName;
-        return this._service ?? this.app?.get_name() ?? stream ?? 'Call';
+        return this._service ?? this.app?.get_name() ?? stream ?? tr('Call');
     }
 
     /** The call app's icon, or null when the app is unknown. */

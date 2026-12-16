@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
@@ -41,7 +42,7 @@ const PRIMARY_BUTTON = 1;
 const BAR_CLOCK_ROLE = 'isle-clock';
 /** What the bar's clock shows (Settings → Top bar clock shows), before the time: nothing, the day, or the date;
  * 'date-only' is the date with no time after it, the island's own clock having it. */
-const BAR_CLOCK_DAY = {time: null, day: '%a', date: '%a %-d %b', 'date-only': '%a %-d %b'};
+const BAR_CLOCK_DAY = {time: null, day: '%a', date: tr('%a %-d %b'), 'date-only': tr('%a %-d %b')};
 /** A window whose top is this close below the bar (in px) reaches it: maximized, tiled or moved up there. */
 export const REACH_PX = 5;
 /** Looked again once a window's animation is over (minimizing, closing), as some signals come as it starts. */
@@ -466,9 +467,9 @@ export class TopBar extends Signals.EventEmitter {
         }
         if (!wanted || this._barClock)
             return;
-        const button = new PanelMenu.Button(0.5, 'Isle clock', true);
+        const button = new PanelMenu.Button(0.5, tr('Isle clock'), true);
         button.add_style_class_name('isle-bar-clock');
-        button.accessible_name = 'Calendar';
+        button.accessible_name = tr('Calendar');
         this._barClockLabel = new St.Label({style_class: 'isle-bar-clock-label', y_align: Clutter.ActorAlign.CENTER});
         button.add_child(this._barClockLabel);
         // On the press: with the island open and holding the keyboard, the press goes to it and closes it (see the

@@ -7,6 +7,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {VERTICAL} from './compat.js';
+import {tr} from './i18n.js';
 import * as Format from './format.js';
 import {label} from './widgets.js';
 
@@ -141,7 +142,7 @@ export class MonthGrid {
             child: face,
             can_focus: Boolean(this._pick),
             reactive: Boolean(this._pick),
-            accessible_name: Format.localDateTime(day).format('%A %-d %B'),
+            accessible_name: Format.localDateTime(day).format(tr('%A %-d %B')),
             x_expand: true,
             y_expand: true,
             x_align: Clutter.ActorAlign.CENTER,

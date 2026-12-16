@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 /** At or under this percentage a battery is low: its fill turns red unless it is charging. */
 export const LOW_BATTERY = 20;
 
@@ -35,7 +36,7 @@ export function batteryState(percent, charging) {
 
 /** What a screen reader says for it. */
 export function batteryName(percent, charging) {
-    return `Battery ${percent}%${charging ? ', charging' : ''}`;
+    return tr`Battery ${percent}%${charging ? tr(', charging') : ''}`;
 }
 
 /** Where everything goes for a body `width` × `height` CSS px holding `percent`: the outline's line, the body's

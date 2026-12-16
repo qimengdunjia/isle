@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
@@ -166,7 +167,7 @@ export const HomePage = GObject.registerClass({
         this._row = new HomeRow();
         this.add_child(this._row);
         // With no card to show: where to pick some, quietly.
-        this._empty = label('Pick cards for Home in Settings → Pages → Home', 'isle-empty-hint', {visible: false,
+        this._empty = label(tr('Pick cards for Home in Settings → Pages → Home'), 'isle-empty-hint', {visible: false,
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
         this.add_child(this._empty);
         this.connect('destroy', () => this._letGo());
@@ -376,12 +377,12 @@ export const HomePage = GObject.registerClass({
             box.add_child(label(name, 'isle-home-timer-label', {x_align: Clutter.ActorAlign.CENTER}));
             return {box, button, name: box.get_last_child()};
         };
-        const toggle = control('isle-play-symbolic', 'Start', () => {
+        const toggle = control('isle-play-symbolic', tr('Start'), () => {
             const state = this.daemon.state.pomodoro;
             this.daemon.call('pomodoro', state?.running ? 'Pause' : 'Start');
         });
-        const end = control('isle-stop-symbolic', 'Stop', () => this.daemon.call('pomodoro', 'Stop'));
-        end.button.accessible_name = 'Stop the timer';
+        const end = control('isle-stop-symbolic', tr('Stop'), () => this.daemon.call('pomodoro', 'Stop'));
+        end.button.accessible_name = tr('Stop the timer');
         const controls = new St.BoxLayout({style_class: 'isle-home-timer-controls', x_align: Clutter.ActorAlign.CENTER});
         controls.add_child(toggle.box);
         controls.add_child(end.box);
@@ -396,10 +397,10 @@ export const HomePage = GObject.registerClass({
             ring.color = timerColor(state.phase);
             ring.progress = idle ? 0 : 1 - remaining / state.duration_ms;
             time.text = Format.duration(remaining);
-            const verb = state.running ? 'Pause' : idle ? 'Start' : 'Resume';
+            const verb = state.running ? tr('Pause') : idle ? tr('Start') : tr('Resume');
             setButtonIcon(toggle.button, state.running ? 'isle-pause-symbolic' : 'isle-play-symbolic');
             toggle.name.text = verb;
-            toggle.button.accessible_name = `${verb} the timer`;
+            toggle.button.accessible_name = tr`${verb} the timer`;
             end.box.visible = !idle;
             // Just after the shown second changes, while it runs; at zero isled brings the next phase.
             if (this.active && state.running && remaining > 0)
@@ -501,7 +502,7 @@ export const HomePage = GObject.registerClass({
                 ticked.delete(task.id);
                 this.cancel(`tick-${task.id}`);
                 check.remove_style_pseudo_class('checked');
-                check.accessible_name = `Mark “${task.title}” as done`;
+                check.accessible_name = tr`Mark “${task.title}” as done`;
                 check.child.scale_x = check.child.scale_y = 0;
                 title.child.remove_style_class_name('done');
                 for (const line of strikes.get_children()) {
@@ -512,7 +513,7 @@ export const HomePage = GObject.registerClass({
             }
             ticked.set(task.id, check);
             check.add_style_pseudo_class('checked');
-            check.accessible_name = `“${task.title}” is done: undo`;
+            check.accessible_name = tr`“${task.title}” is done: undo`;
             check.child.ease({scale_x: 1, scale_y: 1, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_BACK});
             title.child.add_style_class_name('done');
             strike(title, strikes);
@@ -531,7 +532,7 @@ export const HomePage = GObject.registerClass({
                     const dot = new St.Widget({style_class: 'isle-reminder-dot', scale_x: 0, scale_y: 0, x_expand: true, y_expand: true});
                     dot.set_pivot_point(0.5, 0.5);
                     const check = new St.Button({style_class: 'isle-reminder-check', child: dot,
-                        accessible_name: `Mark “${task.title}” as done`, can_focus: true, y_align: Clutter.ActorAlign.START});
+                        accessible_name: tr`Mark “${task.title}” as done`, can_focus: true, y_align: Clutter.ActorAlign.START});
                     const row = new St.BoxLayout({style_class: 'isle-home-reminder'});
                     row.add_child(check);
                     // On up to two lines, as many reminders as the card holds whole; the strike lies over them.
@@ -550,9 +551,9 @@ export const HomePage = GObject.registerClass({
                 rows._fitted = this._fitRows('reminders', rows, open.length, more);
             }
             const left = open.length - (rows._fitted ?? shown.length);
-            more.text = left > 0 ? `+${left} more` : '';
+            more.text = left > 0 ? tr`+${left} more` : '';
             more.visible = left > 0;
-            none.get_last_child().text = tasks.length ? 'All done' : 'No reminders';
+            none.get_last_child().text = tasks.length ? tr('All done') : tr('No reminders');
             none.visible = open.length === 0;
             rows.visible = open.length > 0;
         };
@@ -569,7 +570,7 @@ export const HomePage = GObject.registerClass({
     _notificationsCard() {
         const count = label('', 'isle-home-count isle-home-count-news');
         const rows = new St.BoxLayout({...VERTICAL, style_class: 'isle-home-rows isle-home-news-rows'});
-        const none = this._quiet('notifications', 'No notifications');
+        const none = this._quiet('notifications', tr('No notifications'));
         const body = new St.BoxLayout({...VERTICAL});
         body.add_child(rows);
         body.add_child(none);
@@ -605,7 +606,7 @@ export const HomePage = GObject.registerClass({
 
     _usageCard(page) {
         const body = new St.BoxLayout({...VERTICAL});
-        const none = this._quiet('usage', 'No usage yet');
+        const none = this._quiet('usage', tr('No usage yet'));
         const rows = new St.BoxLayout({...VERTICAL, style_class: 'isle-home-rows isle-home-usage'});
         body.add_child(rows);
         body.add_child(none);
@@ -634,7 +635,7 @@ export const HomePage = GObject.registerClass({
         const meters = new St.BoxLayout({...VERTICAL, style_class: 'isle-home-rows isle-home-system'});
         const parts = ['cpu', 'memory'].map(name => {
             const head = new St.BoxLayout({style_class: 'isle-home-system-line'});
-            head.add_child(label(name === 'cpu' ? 'CPU' : 'Memory', 'isle-home-row-title', {x_expand: true}));
+            head.add_child(label(name === 'cpu' ? 'CPU' : tr('Memory'), 'isle-home-row-title', {x_expand: true}));
             const value = label('—', 'isle-home-row-figure');
             head.add_child(value);
             const meter = new Meter();
@@ -644,7 +645,7 @@ export const HomePage = GObject.registerClass({
             meters.add_child(box);
             return {name, box, value, meter};
         });
-        const none = this._quiet('system', 'CPU and memory are off');
+        const none = this._quiet('system', tr('CPU and memory are off'));
         body.add_child(meters);
         body.add_child(none);
         const update = () => {
@@ -682,7 +683,7 @@ export const HomePage = GObject.registerClass({
         const filled = new St.BoxLayout({...VERTICAL, style_class: 'isle-home-apps', y_expand: true});
         for (const child of [total, when, new St.Widget({y_expand: true}), top])
             filled.add_child(child);
-        const none = this._quiet('apps', 'Nothing timed today');
+        const none = this._quiet('apps', tr('Nothing timed today'));
         const body = new St.BoxLayout({...VERTICAL});
         body.add_child(filled);
         body.add_child(none);
@@ -709,7 +710,7 @@ export const HomePage = GObject.registerClass({
 
     _devicesCard() {
         const rows = new St.BoxLayout({...VERTICAL, style_class: 'isle-home-rows'});
-        const none = this._quiet('devices', 'No devices connected');
+        const none = this._quiet('devices', tr('No devices connected'));
         const body = new St.BoxLayout({...VERTICAL});
         body.add_child(rows);
         body.add_child(none);

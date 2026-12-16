@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -464,7 +465,7 @@ export const PeekView = GObject.registerClass({
         this._bot.form = allowed ? 'success' : 'attentive';
         this._bot.play(allowed ? 'hop' : 'shake');
         this._answeredIcon.gicon = icon(allowed ? 'isle-check-symbolic' : 'isle-close-symbolic');
-        this._answeredText.text = action.done ?? (allowed ? 'Allowed' : 'Denied');
+        this._answeredText.text = action.done ?? (allowed ? tr('Allowed') : tr('Denied'));
         this._answered.style_class = `isle-peek-answered ${allowed ? 'isle-peek-allowed' : 'isle-peek-denied'}`;
         this._actions.visible = false;
         this._answered.visible = true;

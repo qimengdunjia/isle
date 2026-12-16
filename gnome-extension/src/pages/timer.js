@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
@@ -15,10 +16,10 @@ import {Page} from './page.js';
 
 /** The phase's name inside the ring, under the time (Home's card says it too). */
 export const PHASES = {
-    idle: 'Focus',
-    focus: 'Focus',
-    short_break: 'Break',
-    long_break: 'Long break',
+    idle: tr('Focus'),
+    focus: tr('Focus'),
+    short_break: tr('Break'),
+    long_break: tr('Long break'),
 };
 const RING_SIZE = 104;
 
@@ -55,7 +56,7 @@ class TimerPage extends Page {
         // A ring that fills clockwise as the phase runs; the time and the phase inside.
         const inside = new St.BoxLayout({...VERTICAL, y_align: Clutter.ActorAlign.CENTER});
         this._time = label('25:00', 'isle-timer-time', {x_align: Clutter.ActorAlign.CENTER});
-        this._phase = label('Focus', 'isle-timer-phase', {x_align: Clutter.ActorAlign.CENTER});
+        this._phase = label(tr('Focus'), 'isle-timer-phase', {x_align: Clutter.ActorAlign.CENTER});
         inside.add_child(this._time);
         inside.add_child(this._phase);
         this._ring = new Ring({size: RING_SIZE, lineWidth: 5, trackOpacity: 0.14, child: inside});
@@ -88,8 +89,8 @@ class TimerPage extends Page {
         const steppers = new St.BoxLayout({...VERTICAL, style_class: 'isle-steppers', y_align: Clutter.ActorAlign.CENTER});
         for (const length of FRONT_LENGTHS)
             steppers.add_child(this._buildStepper(length));
-        this._moreButton = this._buildRowButton('More', 'isle-stepper-name', 'isle-timer-more');
-        this._moreButton.accessible_name = 'More timer settings';
+        this._moreButton = this._buildRowButton(tr('More'), 'isle-stepper-name', 'isle-timer-more');
+        this._moreButton.accessible_name = tr('More timer settings');
         const chevron = new St.Icon({gicon: icon('isle-chevron-right-symbolic'), icon_size: iconSize(10), opacity: 178,
             y_align: Clutter.ActorAlign.CENTER});
         this._moreButton.child.add_child(chevron);
@@ -105,15 +106,15 @@ class TimerPage extends Page {
         const controls = new St.BoxLayout({style_class: 'isle-timer-controls', x_expand: true,
             x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.CENTER});
         this._reset = iconButton('isle-reset', 'isle-button-round',
-            () => this.daemon.call('pomodoro', 'Stop'), {size: 14, accessibleName: 'Reset the timer'});
+            () => this.daemon.call('pomodoro', 'Stop'), {size: 14, accessibleName: tr('Reset the timer')});
         this._reset.y_align = Clutter.ActorAlign.CENTER;
         controls.add_child(this._reset);
         const pill = new St.BoxLayout({style_class: 'isle-start-pill-box'});
         this._playIcon = new St.Icon({gicon: icon('isle-play-symbolic'), icon_size: iconSize(13), y_align: Clutter.ActorAlign.CENTER});
-        this._playLabel = label('Start', 'isle-start-pill-label');
+        this._playLabel = label(tr('Start'), 'isle-start-pill-label');
         pill.add_child(this._playIcon);
         pill.add_child(this._playLabel);
-        this._play = new St.Button({style_class: 'isle-start-pill', child: pill, can_focus: true, accessible_name: 'Start or pause'});
+        this._play = new St.Button({style_class: 'isle-start-pill', child: pill, can_focus: true, accessible_name: tr('Start or pause')});
         this._play.connect('clicked', () => this._toggle());
         controls.add_child(this._play);
         const slot = new St.Widget({layout_manager: new Clutter.BinLayout()});
@@ -146,7 +147,7 @@ class TimerPage extends Page {
         side.add_child(columns);
         side.add_child(new St.Widget({x_expand: true}));
         this._done = iconButton('isle-check-symbolic', 'isle-button-round isle-timer-done', () => this._showMore(false),
-            {size: 14, accessibleName: 'Done'});
+            {size: 14, accessibleName: tr('Done')});
         underGear(this._done);
         side.add_child(this._done);
         return side;
@@ -442,9 +443,9 @@ class TimerPage extends Page {
         this._ring.color = timerColor(state.phase);
         this._ring.progress = idle ? 0 : 1 - remaining / state.duration_ms;
         this._time.text = Format.duration(remaining);
-        this._phase.text = PHASES[state.phase] ?? 'Focus';
+        this._phase.text = PHASES[state.phase] ?? tr('Focus');
         this._playIcon.gicon = icon(state.running ? 'isle-pause-symbolic' : 'isle-play-symbolic');
-        this._playLabel.text = state.running ? 'Pause' : idle ? 'Start' : 'Resume';
+        this._playLabel.text = state.running ? tr('Pause') : idle ? tr('Start') : tr('Resume');
         this._reset.visible = !idle;
         this._phaseNow = state.phase;
         this._syncLock(!idle);
@@ -480,7 +481,7 @@ class TimerPage extends Page {
         const text = this._playLabel.clutter_text;
         const [, button] = this._play.get_preferred_width(-1);
         const [shown] = text.create_pango_layout(text.text).get_pixel_size();
-        const [start] = text.create_pango_layout('Start').get_pixel_size();
+        const [start] = text.create_pango_layout(tr('Start')).get_pixel_size();
         const shift = Math.round((this._slot.width - (button - shown + start)) / 2);
         if (this._steppers.translation_x !== shift)
             this._steppers.translation_x = shift;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
@@ -13,7 +14,7 @@ import {icon, label} from '../widgets.js';
 import {Page} from './page.js';
 
 const PERIODS = [
-    {name: 'today', label: 'Today', total: 'today'},
+    {name: 'today', label: tr('Today'), total: 'today'},
     {name: 'week', label: '7 days', total: 'in 7 days'},
     {name: 'month', label: '30 days', total: 'in 30 days'},
 ];
@@ -76,7 +77,7 @@ export const AppsPage = GObject.registerClass({
     /** The heading, the period's total, and the switch between today, 7 days and 30 days. */
     _buildBar() {
         const bar = new St.BoxLayout({style_class: 'isle-apps-bar'});
-        bar.add_child(label('App Usage', 'isle-apps-heading', {x_expand: true}));
+        bar.add_child(label(tr('App Usage'), 'isle-apps-heading', {x_expand: true}));
         this._total = label('', 'isle-apps-total');
         bar.add_child(this._total);
 
@@ -114,8 +115,8 @@ export const AppsPage = GObject.registerClass({
             style_class: 'isle-empty-icon',
             x_align: Clutter.ActorAlign.CENTER,
         }));
-        this._empty.add_child(label('No usage yet', 'isle-empty-title', {x_align: Clutter.ActorAlign.CENTER}));
-        this._empty.add_child(label('Use an app for a minute and it shows up here',
+        this._empty.add_child(label(tr('No usage yet'), 'isle-empty-title', {x_align: Clutter.ActorAlign.CENTER}));
+        this._empty.add_child(label(tr('Use an app for a minute and it shows up here'),
             'isle-empty-hint', {x_align: Clutter.ActorAlign.CENTER}));
 
         const column = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});

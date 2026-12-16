@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -35,18 +36,18 @@ const HOVER_TAB_AFTER_OPEN_MS = 400;
 
 /** Each page's tab: its icon, and the label shown while it is open (Home's cards are captioned the same). */
 export const TABS = {
-    call: {icon: 'isle-phone', label: 'Call'},
-    home: {icon: 'isle-home', label: 'Home'},
-    music: {icon: 'isle-music', label: 'Music'},
-    notifications: {icon: 'isle-bell', label: 'Notifications'},
-    focus: {icon: 'isle-timer', label: 'Timer'},
-    reminders: {icon: 'isle-tasks', label: 'Reminders'},
-    shelf: {icon: 'isle-shelf', label: 'Shelf'},
-    calendar: {icon: 'isle-calendar', label: 'Calendar'},
-    apps: {icon: 'isle-apps', label: 'Apps'},
-    devices: {icon: 'isle-headphones', label: 'Devices'},
-    usage: {icon: 'isle-gauge', label: 'Usage'},
-    system: {icon: 'computer-symbolic', filled: 'computer-symbolic', label: 'System'},
+    call: {icon: 'isle-phone', label: tr('Call')},
+    home: {icon: 'isle-home', label: tr('Home')},
+    music: {icon: 'isle-music', label: tr('Music')},
+    notifications: {icon: 'isle-bell', label: tr('Notifications')},
+    focus: {icon: 'isle-timer', label: tr('Timer')},
+    reminders: {icon: 'isle-tasks', label: tr('Reminders')},
+    shelf: {icon: 'isle-shelf', label: tr('Shelf')},
+    calendar: {icon: 'isle-calendar', label: tr('Calendar')},
+    apps: {icon: 'isle-apps', label: tr('Apps')},
+    devices: {icon: 'isle-headphones', label: tr('Devices')},
+    usage: {icon: 'isle-gauge', label: tr('Usage')},
+    system: {icon: 'computer-symbolic', filled: 'computer-symbolic', label: tr('System')},
 };
 /** How bright a tab's icon is: open, under the pointer, otherwise. */
 const TAB_OPACITY = {open: 255, hover: 200, idle: 140};
@@ -225,7 +226,7 @@ export const ExpandedView = GObject.registerClass({
         this._recordingButton = new St.Button({
             style_class: 'isle-recording-pill',
             child: recordingBox,
-            accessible_name: 'Stop recording',
+            accessible_name: tr('Stop recording'),
             visible: false,
             y_align: Clutter.ActorAlign.CENTER,
         });
@@ -237,7 +238,7 @@ export const ExpandedView = GObject.registerClass({
         status.add_child(this._headerBars);
         // The assistant, as AI rather than a microphone: it listens, and it can be typed to.
         this._micButton = iconButton('isle-sparkle-symbolic', 'isle-button-flat isle-header-mic',
-            () => this.emit('voice-requested'), {size: 15, accessibleName: 'AI assistant'});
+            () => this.emit('voice-requested'), {size: 15, accessibleName: tr('AI assistant')});
         status.add_child(this._micButton);
         this._captureButton = null;
         this._syncCaptureButton();
@@ -256,7 +257,7 @@ export const ExpandedView = GObject.registerClass({
         clock.add_child(time);
         status.add_child(clock);
         const settings = iconButton('isle-settings', 'isle-button-flat isle-header-settings',
-            () => this.emit('settings-requested'), {size: 15, accessibleName: 'Settings'});
+            () => this.emit('settings-requested'), {size: 15, accessibleName: tr('Settings')});
         // Its icon is an image, which takes no CSS colour: dimmed as the sparkle beside it, lit under the pointer.
         settings.child.opacity = SETTINGS_OPACITY;
         settings.connect('notify::hover', () => settings.child.ease({opacity: settings.hover ? 255 : SETTINGS_OPACITY, duration: 120}));
@@ -272,7 +273,7 @@ export const ExpandedView = GObject.registerClass({
             return;
         if (on) {
             const capture = this._captureButton = iconButton('isle-capture', 'isle-button-flat isle-header-settings',
-                () => this.emit('capture-requested'), {size: 15, accessibleName: 'Take a screenshot'});
+                () => this.emit('capture-requested'), {size: 15, accessibleName: tr('Take a screenshot')});
             // An image, as the gear's: dimmed alike, lit under the pointer.
             capture.child.opacity = SETTINGS_OPACITY;
             capture.connect('notify::hover', () => capture.child.ease({opacity: capture.hover ? 255 : SETTINGS_OPACITY, duration: 120}));

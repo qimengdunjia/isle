@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from './i18n.js';
 import GLib from 'gi://GLib';
 
 import * as Format from './format.js';
@@ -39,25 +40,25 @@ function percentText(value) {
 
 // GNOME's OSD icons by prefix (first match wins): a title, and the state an icon-only toggle shows.
 const OSD_KINDS = [
-    ['audio-volume', 'Volume'],
-    ['microphone-sensitivity-muted', 'Microphone', 'Muted'],
-    ['microphone', 'Microphone'],
-    ['keyboard-brightness', 'Keyboard light'],
-    ['display-brightness', 'Brightness'],
-    ['touchpad-disabled', 'Touchpad', 'Off'],
-    ['input-touchpad', 'Touchpad', 'On'],
-    ['airplane-mode-disabled', 'Airplane mode', 'Off'],
-    ['airplane-mode', 'Airplane mode', 'On'],
-    ['camera-disabled', 'Camera', 'Off'],
-    ['camera', 'Camera', 'On'],
-    ['bluetooth-disabled', 'Bluetooth', 'Off'],
-    ['bluetooth', 'Bluetooth', 'On'],
-    ['network-wireless-disabled', 'Wi-Fi', 'Off'],
-    ['video-display', 'Display'],
+    ['audio-volume', tr('Volume')],
+    ['microphone-sensitivity-muted', tr('Microphone'), tr('Muted')],
+    ['microphone', tr('Microphone')],
+    ['keyboard-brightness', tr('Keyboard light')],
+    ['display-brightness', tr('Brightness')],
+    ['touchpad-disabled', tr('Touchpad'), tr('Off')],
+    ['input-touchpad', tr('Touchpad'), tr('On')],
+    ['airplane-mode-disabled', tr('Airplane mode'), tr('Off')],
+    ['airplane-mode', tr('Airplane mode'), tr('On')],
+    ['camera-disabled', tr('Camera'), tr('Off')],
+    ['camera', tr('Camera'), tr('On')],
+    ['bluetooth-disabled', tr('Bluetooth'), tr('Off')],
+    ['bluetooth', tr('Bluetooth'), tr('On')],
+    ['network-wireless-disabled', 'Wi-Fi', tr('Off')],
+    ['video-display', tr('Display')],
 ];
 
 /** Where a level applies when GNOME names none, so every level alert has two lines, as Volume's "Speakers". */
-const OSD_PLACES = {'Brightness': 'Built-in Display', 'Keyboard light': 'Keyboard'};
+const OSD_PLACES = {[tr('Brightness')]: tr('Built-in Display'), [tr('Keyboard light')]: tr('Keyboard')};
 
 /** "touchpad-disabled-symbolic" → "Touchpad disabled", for OSDs not listed above. */
 function iconTitle(iconName) {
@@ -85,7 +86,7 @@ export function osd(gicon, text, level, maxLevel) {
         tone: 'neutral',
         duration: OSD_DURATION,
         // Volume: the speaker's waves follow the level (see VolumeGlyph).
-        volume: kind === 'Volume' ? {level: hasLevel ? fraction : 0, muted: iconName.includes('muted')} : undefined,
+        volume: kind === tr('Volume') ? {level: hasLevel ? fraction : 0, muted: iconName.includes('muted')} : undefined,
     };
 }
 
@@ -97,8 +98,8 @@ export function capsLock(on) {
         transient: true,
         icon: 'isle-capslock-symbolic',
         motion: on ? 'rise' : undefined,
-        title: 'Caps Lock',
-        status: on ? 'On' : 'Off',
+        title: tr('Caps Lock'),
+        status: on ? tr('On') : tr('Off'),
         tone: 'neutral',
         duration: OSD_DURATION,
     };
@@ -116,8 +117,8 @@ export function system(event) {
             motion: event.plugged ? 'pulse' : undefined,
             ringIconSize: event.plugged ? undefined : 14,
             ring: event.percent / 100,
-            title: event.plugged ? 'Charging' : 'On battery',
-            subtitle: event.plugged ? 'Charger connected' : 'Charger disconnected',
+            title: event.plugged ? tr('Charging') : tr('On battery'),
+            subtitle: event.plugged ? tr('Charger connected') : tr('Charger disconnected'),
             value: percentText(event.percent),
             tone: event.plugged ? 'good' : event.percent <= LOW_BATTERY ? 'bad' : 'neutral',
             duration: STATUS_DURATION,
@@ -128,8 +129,8 @@ export function system(event) {
             icon: batteryIcon(event.percent),
             ringIconSize: 14,
             ring: event.percent / 100,
-            title: 'Low battery',
-            subtitle: 'Plug in your charger soon',
+            title: tr('Low battery'),
+            subtitle: tr('Plug in your charger soon'),
             value: percentText(event.percent),
             tone: 'bad',
             duration: REMINDER_DURATION,
@@ -140,8 +141,8 @@ export function system(event) {
             icon: 'isle-bolt',
             motion: 'pulse',
             ring: 1,
-            title: 'Fully charged',
-            subtitle: 'You can unplug your charger',
+            title: tr('Fully charged'),
+            subtitle: tr('You can unplug your charger'),
             value: '100%',
             tone: 'good',
             duration: STATUS_DURATION,
@@ -154,8 +155,8 @@ export function system(event) {
         return {
             key: 'network',
             icon: 'network-wireless-offline-symbolic',
-            title: 'Offline',
-            subtitle: 'The network connection was lost',
+            title: tr('Offline'),
+            subtitle: tr('The network connection was lost'),
             tone: 'bad',
             duration: STATUS_DURATION,
         };
@@ -167,7 +168,7 @@ export function system(event) {
             icon: deviceIcon(device.icon),
             ring: battery !== null ? battery / 100 : null,
             title: device.name,
-            subtitle: event.connected ? 'Connected' : 'Disconnected',
+            subtitle: event.connected ? tr('Connected') : tr('Disconnected'),
             value: battery !== null ? percentText(battery) : null,
             tone: !event.connected ? 'neutral' : battery !== null && battery <= LOW_BATTERY ? 'bad' : 'good',
             duration: STATUS_DURATION,
@@ -181,7 +182,7 @@ export function system(event) {
             icon: deviceIcon(device.icon),
             ring: device.battery / 100,
             title: device.name,
-            subtitle: 'Low battery',
+            subtitle: tr('Low battery'),
             value: percentText(device.battery),
             tone: 'bad',
             duration: REMINDER_DURATION,
@@ -201,10 +202,10 @@ export function pomodoroFinished(finished, next, state, daemon) {
             key: 'pomodoro',
             icon: 'isle-timer-symbolic',
             motion: 'bounce',
-            title: 'Focus session done',
-            subtitle: waiting ? 'Take a break when you’re ready' : `Enjoy a ${minutes}-minute break`,
+            title: tr('Focus session done'),
+            subtitle: waiting ? tr('Take a break when you’re ready') : tr`Enjoy a ${minutes}-minute break`,
             tone: 'good',
-            action: waiting ? {label: 'Start break', callback: () => daemon.call('pomodoro', 'Start')} : null,
+            action: waiting ? {label: tr('Start break'), callback: () => daemon.call('pomodoro', 'Start')} : null,
             duration: REMINDER_DURATION,
             page: 'focus',
         };
@@ -213,10 +214,10 @@ export function pomodoroFinished(finished, next, state, daemon) {
         key: 'pomodoro',
         icon: 'isle-timer-symbolic',
         motion: 'bounce',
-        title: next === 'focus' ? 'Break is over' : Format.phaseName(next),
-        subtitle: waiting ? 'Ready for another focus session?' : `${minutes} minutes of focus`,
+        title: next === 'focus' ? tr('Break is over') : Format.phaseName(next),
+        subtitle: waiting ? tr('Ready for another focus session?') : tr`${minutes} minutes of focus`,
         tone: 'focus',
-        action: waiting ? {label: 'Start focus', callback: () => daemon.call('pomodoro', 'Start')} : null,
+        action: waiting ? {label: tr('Start focus'), callback: () => daemon.call('pomodoro', 'Start')} : null,
         duration: REMINDER_DURATION,
         page: 'focus',
     };
@@ -292,7 +293,7 @@ export function notification(item, urgent, seconds, {onShown, onSeen, onWithdraw
     watchWithdrawal(item, () => onWithdrawn(key));
     const body = shared ? '' : shownText(plainBody(item).replace(/\s+/g, ' ').trim());
     // On one line, as the body.
-    const title = shownText((shared ? item.source?.title || 'New notification' : item.title || item.source?.title || '')
+    const title = shownText((shared ? item.source?.title || tr('New notification') : item.title || item.source?.title || '')
         .replace(/\s+/g, ' ').trim());
     const buttons = shared ? [] : (item.actions ?? []).slice(0, MAX_NOTIFICATION_BUTTONS);
     // The last, as GNOME's banner has it, unless it turns something down ("Decline"): then the last that doesn't.
@@ -365,10 +366,10 @@ export function notification(item, urgent, seconds, {onShown, onSeen, onWithdraw
 /** "5 hours" → "5-hour limit", "Week · Opus" → "weekly Opus limit". */
 function limitName(window) {
     if (window === '5 hours')
-        return '5-hour limit';
+        return tr('5-hour limit');
     const [span, model] = window.split(' · ');
-    const kind = span === 'Week' ? 'Weekly' : span;
-    return model ? `${kind} ${model} limit` : `${kind} limit`;
+    const kind = span === 'Week' ? tr('Weekly') : span;
+    return model ? tr`${kind} ${model} limit` : tr`${kind} limit`;
 }
 
 /** The AI marks drawn in their own colour (Claude's orange, Antigravity's): their badge stays grey, where the colour
@@ -392,7 +393,7 @@ export function usage(provider, window, percent, resetsAt, critical) {
         plainBadge: COLOURED_MARKS.includes(mark),
         ring: Math.min(1, percent / 100),
         title: provider,
-        subtitle: resetsAt > 0 ? `${limitName(window)} · resets ${when}` : limitName(window),
+        subtitle: resetsAt > 0 ? tr`${limitName(window)} · resets ${when}` : limitName(window),
         value: percentText(percent),
         // In the plan's own colour, as on the Usage page; red once nearly used up.
         tone: Math.round(percent) >= critical ? 'bad'
@@ -415,7 +416,7 @@ export function reminder({id, text}, onShown) {
         title: text,
         // Its words are the point: two lines, as a meeting's title.
         titleLines: 2,
-        subtitle: 'Reminder',
+        subtitle: tr('Reminder'),
         tone: 'neutral',
         duration: REMINDER_DURATION,
         // Its time only runs while someone is there to see it.
@@ -453,13 +454,13 @@ export function meeting(event, link, join, onShown) {
         key: `meeting:${event.ownId ?? event.id ?? event.title}:${event.start_ms}`,
         icon: link ? 'isle-video-symbolic' : 'isle-calendar',
         motion: 'bounce',
-        title: minutes > 0 ? `${event.title} in ${minutes} min` : `${event.title} now`,
+        title: minutes > 0 ? tr`${event.title} in ${minutes} min` : tr`${event.title} now`,
         subtitle: service ? `${span} · ${service}` : span,
         tone: 'calendar',
         duration: REMINDER_DURATION,
         // Its time only runs while someone is there to see it, as a reminder's.
         sticky: true,
-        action: link ? {label: 'Join', callback: join, primary: true} : null,
+        action: link ? {label: tr('Join'), callback: join, primary: true} : null,
         onShown,
         // When its turn comes: the minutes left then, and gone once the event is over (an hour without an end).
         fresh: () => {
@@ -483,12 +484,12 @@ const agentTone = provider => provider === 'codex' ? 'codex' : provider === 'gro
 
 /** An AI agent needs the user, or is done ({provider, kind, project, message}); `show` brings its window up. */
 export function agent(event, show) {
-    const name = AGENT_NAMES[event.provider] ?? 'Your AI';
+    const name = AGENT_NAMES[event.provider] ?? tr('Your AI');
     const waiting = event.kind === 'permission' || event.kind === 'waiting';
-    const title = {permission: `${name} needs your OK`, waiting: `${name} is waiting for you`}[event.kind] ?? `${name} is done`;
+    const title = {permission: tr`${name} needs your OK`, waiting: tr`${name} is waiting for you`}[event.kind] ?? tr`${name} is done`;
     // Said once: the title already says it needs an OK; the tool it asks for, as a question.
     const tool = /permission to use (.+?)\.?$/i.exec(event.message ?? '')?.[1];
-    const detail = {permission: tool ? `Allow ${tool}?` : '', waiting: ''}[event.kind] ?? event.message?.trim();
+    const detail = {permission: tool ? tr`Allow ${tool}?` : '', waiting: ''}[event.kind] ?? event.message?.trim();
     return {
         // One per session: a newer word from the same one replaces it.
         key: `agent:${event.provider}:${event.session || event.project}`,
@@ -501,7 +502,7 @@ export function agent(event, show) {
         duration: waiting ? REMINDER_DURATION + 4000 : REMINDER_DURATION,
         // It waits on the user: it stays until they are there to see it.
         sticky: waiting,
-        action: show ? {label: 'Show', callback: show} : null,
+        action: show ? {label: tr('Show'), callback: show} : null,
     };
 }
 
@@ -528,10 +529,10 @@ export function savedToDownloads(name, show) {
         key: 'shelf-saved',
         icon: 'isle-save-symbolic',
         motion: 'bounce',
-        title: 'Saved to Downloads',
+        title: tr('Saved to Downloads'),
         subtitle: name,
         tone: 'good',
-        action: {label: 'Show', callback: show},
+        action: {label: tr('Show'), callback: show},
         duration: NOTIFICATION_DURATION,
     };
 }
@@ -541,7 +542,7 @@ export function saveFailed(why) {
     return {
         key: 'shelf-saved',
         icon: 'isle-warning-symbolic',
-        title: 'Couldn’t save to Downloads',
+        title: tr('Couldn’t save to Downloads'),
         subtitle: why,
         tone: 'bad',
         duration: NOTIFICATION_DURATION,
@@ -553,8 +554,8 @@ export function sharingStopped() {
     return {
         key: 'phone-stopped',
         icon: 'isle-smartphone-symbolic',
-        title: 'Phone sharing stopped',
-        subtitle: 'This computer’s network changed',
+        title: tr('Phone sharing stopped'),
+        subtitle: tr('This computer’s network changed'),
         tone: 'neutral',
         duration: NOTIFICATION_DURATION,
     };
@@ -568,14 +569,14 @@ export function phoneAsks(ask, answer) {
         icon: 'isle-smartphone-symbolic',
         motion: 'bounce',
         // The code is the phone's own, shown big on its screen: only the phone showing it gets in.
-        title: `Allow ${ask.device} — code ${ask.code}?`,
+        title: tr`Allow ${ask.device} — code ${ask.code}?`,
         // A long browser name goes on to a second line rather than losing the code.
         titleLines: 2,
-        subtitle: `${ask.address} · the same code on the phone?`,
+        subtitle: tr`${ask.address} · the same code on the phone?`,
         tone: 'neutral',
         actions: [
-            {label: 'Deny', answer: 'deny', callback: () => answer(false)},
-            {label: 'Allow', answer: 'allow', primary: true, callback: () => answer(true)},
+            {label: tr('Deny'), answer: 'deny', callback: () => answer(false)},
+            {label: tr('Allow'), answer: 'allow', primary: true, callback: () => answer(true)},
         ],
         // It waits on the user, as long as the phone waits (isled gives up after two minutes).
         sticky: true,
@@ -591,8 +592,8 @@ export function phoneReceived(names, onShown) {
         key: 'phone-received',
         icon: 'isle-smartphone-symbolic',
         motion: 'bounce',
-        title: one ? names[0] : `${names.length} files from your phone`,
-        subtitle: one ? 'From your phone · on the Shelf' : 'On the Shelf',
+        title: one ? names[0] : tr`${names.length} files from your phone`,
+        subtitle: one ? tr('From your phone · on the Shelf') : tr('On the Shelf'),
         tone: 'good',
         page: 'shelf',
         duration: NOTIFICATION_DURATION,
@@ -605,14 +606,14 @@ export function phoneReceived(names, onShown) {
 export function agentAsks(request, look, answer) {
     // Allow is the one to press; Always (Claude keeps a rule for next time) is offered, never pressed for you.
     const actions = [
-        {label: 'Deny', answer: 'deny', callback: () => answer('deny')},
-        ...request.always ? [{label: 'Always', answer: 'allow', done: 'Always allowed here', callback: () => answer('always')}] : [],
-        {label: 'Allow', answer: 'allow', primary: true, callback: () => answer('allow')},
+        {label: tr('Deny'), answer: 'deny', callback: () => answer('deny')},
+        ...request.always ? [{label: tr('Always'), answer: 'allow', done: tr('Always allowed here'), callback: () => answer('always')}] : [],
+        {label: tr('Allow'), answer: 'allow', primary: true, callback: () => answer('allow')},
     ];
     return {
         key: `agent-ask:${request.id}`,
         bot: {look, glyph: '!'},
-        title: `${request.project || AGENT_APPS[request.provider]} needs permission`,
+        title: tr`${request.project || AGENT_APPS[request.provider]} needs permission`,
         subtitle: request.project ? AGENT_APPS[request.provider] : '',
         code: toolLine(request.tool, request.input),
         tone: 'warn',
@@ -630,19 +631,19 @@ export function agentAsks(request, look, answer) {
 
 /** An AI agent finished ({provider, project, message: its last words}); `show` brings its window up. */
 export function agentDone(event, look, show) {
-    const summary = firstSentence(event.message) || 'Finished';
+    const summary = firstSentence(event.message) || tr('Finished');
     return {
         key: `agent:${event.provider}:${event.session || event.project}`,
         bot: {look, glyph: 'check', form: 'success'},
         title: summary,
         titleLines: 2,
-        subtitle: `${[event.project, AGENT_APPS[event.provider]].filter(Boolean).join(' · ')} finished`,
+        subtitle: tr`${[event.project, AGENT_APPS[event.provider]].filter(Boolean).join(' · ')} finished`,
         tone: 'good',
         get glow() {
             return Theme.translucent() ? GLASS_DONE_GLOW : DONE_GLOW;
         },
         actions: [
-            ...show ? [{label: 'Open terminal', callback: show}] : [],
+            ...show ? [{label: tr('Open terminal'), callback: show}] : [],
             {label: 'OK', primary: true, callback: () => {}},
         ],
         duration: REMINDER_DURATION,
@@ -672,13 +673,13 @@ export function taskAsks(card, look, answer) {
         key: `task-ask:${card.id}`,
         bot: {look, glyph: '!'},
         title: card.why,
-        subtitle: card.risks?.includes('root') ? 'Isle wants to run this · asks for your password' : 'Isle wants to run this',
+        subtitle: card.risks?.includes('root') ? tr('Isle wants to run this · asks for your password') : tr('Isle wants to run this'),
         code: card.command,
         tone: 'warn',
         glow: look.palette.glow,
         actions: [
-            {label: 'Deny', answer: 'deny', callback: () => answer(false)},
-            {label: 'Run', answer: 'allow', primary: true, done: 'Running', callback: () => answer(true)},
+            {label: tr('Deny'), answer: 'deny', callback: () => answer(false)},
+            {label: tr('Run'), answer: 'allow', primary: true, done: tr('Running'), callback: () => answer(true)},
         ],
         sticky: true,
         duration: 600000,
@@ -691,11 +692,11 @@ export function agentConnected(provider, look, settings) {
     return {
         key: `agent-connected:${provider}`,
         bot: {look, glyph: 'check', form: 'success'},
-        title: `${AGENT_APPS[provider]} is connected`,
-        subtitle: provider === 'codex' ? 'In Codex, type /hooks once and allow Isle' : 'Answer it from here when it asks',
+        title: tr`${AGENT_APPS[provider]} is connected`,
+        subtitle: provider === 'codex' ? tr('In Codex, type /hooks once and allow Isle') : tr('Answer it from here when it asks'),
         tone: 'good',
         actions: [
-            {label: 'Settings', callback: settings},
+            {label: tr('Settings'), callback: settings},
             {label: 'OK', primary: true, callback: () => {}},
         ],
         duration: REMINDER_DURATION,
@@ -705,15 +706,15 @@ export function agentConnected(provider, look, settings) {
 /** The model picked for the assistant isn't on `provider`'s plan now (it lapsed, say): `used` answers instead. */
 export function modelSwitched(provider, plan, picked, used) {
     const name = {claude: 'Claude', codex: 'ChatGPT', grok: 'Grok', agy: 'Antigravity', opencode: 'opencode', pi: 'Pi'}[provider] ??
-        'Your AI';
+        tr('Your AI');
     return {
         key: `model-switched:${provider}`,
         icon: {claude: 'isle-claude', codex: 'isle-openai', grok: 'isle-grok'}[provider] ?? 'isle-sparkle-symbolic',
-        title: plan ? `${name} ${plan} doesn’t include ${picked}` : `${picked} isn’t available`,
+        title: plan ? tr`${name} ${plan} doesn’t include ${picked}` : tr`${picked} isn’t available`,
         // A long model name ("Claude Opus 4.6 (Thinking)") wraps rather than being cut.
         titleLines: 2,
         // The pick comes back by itself once the plan allows it again.
-        subtitle: `Using ${used} for now`,
+        subtitle: tr`Using ${used} for now`,
         tone: 'neutral',
         duration: REMINDER_DURATION,
     };
@@ -721,13 +722,13 @@ export function modelSwitched(provider, plan, picked, used) {
 
 /** The alerts from `provider` could not be turned on; `reason` is isled's. */
 export function agentRefused(provider, reason) {
-    const name = AGENT_NAMES[provider] ?? 'Your AI';
+    const name = AGENT_NAMES[provider] ?? tr('Your AI');
     return {
         key: `agent-refused:${provider}`,
         icon: agentIcon(provider),
         plainBadge: COLOURED_MARKS.includes(agentIcon(provider)),
         motion: 'shake',
-        title: `Couldn’t turn on ${name} alerts`,
+        title: tr`Couldn’t turn on ${name} alerts`,
         subtitle: reason,
         tone: 'bad',
         duration: REMINDER_DURATION,
@@ -740,10 +741,10 @@ export function update(version, open, packaged = false) {
         key: 'update',
         icon: 'software-update-available-symbolic',
         motion: 'bounce',
-        title: `Isle ${version} is out`,
-        subtitle: packaged ? 'Update its package to get it' : 'Update in a click; your things stay',
+        title: tr`Isle ${version} is out`,
+        subtitle: packaged ? tr('Update its package to get it') : tr('Update in a click; your things stay'),
         tone: 'good',
-        action: {label: 'Update', callback: open},
+        action: {label: tr('Update'), callback: open},
         duration: REMINDER_DURATION,
     };
 }
@@ -754,10 +755,10 @@ export function serviceDown(restart) {
         key: 'service-down',
         icon: 'dialog-warning-symbolic',
         motion: 'shake',
-        title: 'Isle’s service isn’t running',
-        subtitle: 'Music, timer and reminders need it',
+        title: tr('Isle’s service isn’t running'),
+        subtitle: tr('Music, timer and reminders need it'),
         tone: 'bad',
-        action: {label: 'Restart', callback: restart},
+        action: {label: tr('Restart'), callback: restart},
         duration: REMINDER_DURATION,
     };
 }
@@ -771,8 +772,8 @@ export function notificationsSummary(items, seconds) {
         items,
         icon: 'isle-bell',
         motion: 'bounce',
-        title: count === 1 ? '1 new notification' : `${count} new notifications`,
-        subtitle: count === 1 ? 'Open the island to read it' : 'Open the island to read them',
+        title: count === 1 ? tr('1 new notification') : tr`${count} new notifications`,
+        subtitle: count === 1 ? tr('Open the island to read it') : tr('Open the island to read them'),
         tone: 'neutral',
         duration: seconds * 1000,
         page: 'notifications',
@@ -791,7 +792,7 @@ export function notificationsSummary(items, seconds) {
  * shows it in full. */
 export function assistant(state, open) {
     const failed = state.phase === 'error';
-    const text = failed ? state.error || 'Something went wrong' : Format.answerPlain(state.reply ?? '') || 'Done';
+    const text = failed ? state.error || tr('Something went wrong') : Format.answerPlain(state.reply ?? '') || tr('Done');
     return {
         key: 'assistant',
         icon: failed ? 'dialog-warning-symbolic' : 'isle-mic-symbolic',
@@ -799,8 +800,8 @@ export function assistant(state, open) {
         title: text,
         // An answer may take three lines, so a question at its end still shows.
         titleLines: 3,
-        subtitle: failed ? state.hint ?? '' : 'Isle Assistant',
-        cutSubtitle: failed ? undefined : 'Isle Assistant · Click to read more',
+        subtitle: failed ? state.hint ?? '' : tr('Isle Assistant'),
+        cutSubtitle: failed ? undefined : tr('Isle Assistant · Click to read more'),
         tone: failed ? 'bad' : 'good',
         // Long enough to read, as the open island gives it.
         duration: Math.min(ANSWER_MAX_DURATION, STATUS_DURATION + 45 * text.length),
@@ -814,8 +815,8 @@ export function captureFailed() {
         key: 'capture',
         icon: 'isle-capture',
         motion: 'shake',
-        title: 'Couldn’t take a screenshot',
-        subtitle: 'Close other dialogs, then try again',
+        title: tr('Couldn’t take a screenshot'),
+        subtitle: tr('Close other dialogs, then try again'),
         tone: 'bad',
         duration: STATUS_DURATION,
     };
@@ -827,10 +828,10 @@ export function recordingStarted(stop) {
         key: 'recording',
         icon: 'media-record-symbolic',
         motion: 'pulse',
-        title: 'Recording screen',
-        subtitle: 'Stop it from the red dot in the island',
+        title: tr('Recording screen'),
+        subtitle: tr('Stop it from the red dot in the island'),
         tone: 'bad',
-        action: {label: 'Stop', callback: stop},
+        action: {label: tr('Stop'), callback: stop},
         duration: STATUS_DURATION,
     };
 }

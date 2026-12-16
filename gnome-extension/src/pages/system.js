@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -372,7 +373,7 @@ export const SystemPage = GObject.registerClass({
     _build() {
         this._rows = {
             cpu: new SystemRow('CPU'),
-            memory: new SystemRow('Memory'),
+            memory: new SystemRow(tr('Memory')),
             gpu: new SystemRow('GPU'),
             network: this._networkRow(),
         };
@@ -404,7 +405,7 @@ export const SystemPage = GObject.registerClass({
 
     /** The network line as Settings → Network graph has it. */
     _networkRow() {
-        return new SystemRow('Network', {network: true, graph: this._networkGraph});
+        return new SystemRow(tr('Network'), {network: true, graph: this._networkGraph});
     }
 
     _readSettings() {
@@ -450,10 +451,10 @@ export const SystemPage = GObject.registerClass({
         this._list.visible = any;
         this._empty.visible = !any;
         if (!any) {
-            this._emptyTitle.text = this._enabled ? 'No metrics selected' : 'System monitor off';
+            this._emptyTitle.text = this._enabled ? tr('No metrics selected') : tr('System monitor off');
             this._emptyHint.text = this._enabled
-                ? 'Turn on CPU, memory, GPU or network in Settings.'
-                : 'Turn it on in Settings.';
+                ? tr('Turn on CPU, memory, GPU or network in Settings.')
+                : tr('Turn it on in Settings.');
         }
         this.markCold();
     }
@@ -584,7 +585,7 @@ export const SystemPage = GObject.registerClass({
             if (usage !== null)
                 this._rows.cpu.setLevel(usage / 100, `${Math.round(usage)}%`, {detail: heat, detailLevel: heatLevel});
             else if (!cpu || !keeps(this._rows.cpu))
-                this._rows.cpu.setLevel(0, cpu ? '—' : 'Unavailable', {detail: cpu ? heat : '', detailLevel: cpu ? heatLevel : null, unavailable: true});
+                this._rows.cpu.setLevel(0, cpu ? '—' : tr('Unavailable'), {detail: cpu ? heat : '', detailLevel: cpu ? heatLevel : null, unavailable: true});
         }
 
         if (flags.memory) {
@@ -593,7 +594,7 @@ export const SystemPage = GObject.registerClass({
                 const amount = Monitor.formatBytesOf(memory.usedKb * 1024, memory.totalKb * 1024);
                 this._rows.memory.setLevel(memory.share, `${Math.round(memory.share * 100)}%`, {detail: amount});
             } else {
-                this._rows.memory.setLevel(0, 'Unavailable', {unavailable: true});
+                this._rows.memory.setLevel(0, tr('Unavailable'), {unavailable: true});
             }
         }
 
@@ -601,7 +602,7 @@ export const SystemPage = GObject.registerClass({
             if (gpu?.status === 'ok')
                 this._rows.gpu.setLevel(gpu.percent / 100, `${gpu.percent}%`);
             else if (gpu?.status !== 'waiting')
-                this._rows.gpu.setLevel(0, gpu?.status === 'unsupported' ? 'Not supported' : 'Unavailable', {unavailable: true});
+                this._rows.gpu.setLevel(0, gpu?.status === 'unsupported' ? tr('Not supported') : tr('Unavailable'), {unavailable: true});
             else if (!keeps(this._rows.gpu))
                 this._rows.gpu.setLevel(0, '—', {unavailable: true});
         }
@@ -636,9 +637,9 @@ export const SystemPage = GObject.registerClass({
             } else if (interfaces.size === 0 || !keeps(this._rows.network)) {
                 this._netHistory = {down: [], up: [], at: 0};
                 if (this._networkGraph)
-                    this._rows.network.setNetwork([], [], interfaces.size > 0 ? '—' : 'Unavailable', '', {unavailable: true});
+                    this._rows.network.setNetwork([], [], interfaces.size > 0 ? '—' : tr('Unavailable'), '', {unavailable: true});
                 else
-                    this._rows.network.setText(interfaces.size > 0 ? '—' : 'Unavailable', {unavailable: true});
+                    this._rows.network.setText(interfaces.size > 0 ? '—' : tr('Unavailable'), {unavailable: true});
             }
         }
 

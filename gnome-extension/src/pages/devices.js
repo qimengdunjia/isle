@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
@@ -103,14 +104,14 @@ class DeviceCard extends St.BoxLayout {
         this._name.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         const status = new St.BoxLayout({style_class: 'isle-device-status'});
         status.add_child(new St.Widget({style_class: 'isle-device-dot', y_align: Clutter.ActorAlign.CENTER}));
-        this._status = label('Connected', 'isle-device-connected');
+        this._status = label(tr('Connected'), 'isle-device-connected');
         status.add_child(this._status);
         texts.add_child(this._name);
         texts.add_child(status);
 
         const power = new St.BoxLayout({style_class: 'isle-device-power', y_align: Clutter.ActorAlign.CENTER});
         this._battery = new BatteryPill(BATTERY_SIZES.devices);
-        this._none = label('No battery info', 'isle-device-none', {y_align: Clutter.ActorAlign.CENTER});
+        this._none = label(tr('No battery info'), 'isle-device-none', {y_align: Clutter.ActorAlign.CENTER});
         for (const child of [this._battery, this._none])
             power.add_child(child);
 
@@ -132,7 +133,7 @@ class DeviceCard extends St.BoxLayout {
         this._battery.setLevel(percent);
         this._none.visible = !known;
         const low = known && percent <= LOW_BATTERY;
-        this._status.text = low ? 'Low battery' : 'Connected';
+        this._status.text = low ? tr('Low battery') : tr('Connected');
         if (low)
             this.add_style_class_name('low');
         else

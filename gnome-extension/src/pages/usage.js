@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
+import {tr} from '../i18n.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -30,7 +31,7 @@ function grouped(providers) {
         return providers;
     const windows = pools.map(pool => {
         const most = pool.windows.reduce((a, b) => (b.percent > a.percent ? b : a));
-        const window = {'5 hours': '5h', 'Week': 'wk', 'Day': 'day'}[most.label] ?? most.label;
+        const window = {'5 hours': tr('5h'), 'Week': tr('wk'), 'Day': tr('day')}[most.label] ?? most.label;
         return {...most, label: `${pool.name.replace(' and ', '/')} ${window}`};
     });
     const merged = {...pools[0], name: 'Antigravity', plan: '', windows};
@@ -378,7 +379,7 @@ class UsagePage extends Page {
         for (const window of provider.windows.slice(0, 3))
             limits.add_child(this._limit(window, accent));
         if (provider.windows.length === 0) {
-            const empty = label(provider.empty || 'No limits reported yet', 'isle-usage-empty');
+            const empty = label(provider.empty || tr('No limits reported yet'), 'isle-usage-empty');
             empty.clutter_text.line_wrap = true;
             empty.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
             limits.add_child(empty);
@@ -398,7 +399,7 @@ class UsagePage extends Page {
         if (!windows.length) {
             // Nothing read and a reason why ("Could not read the OpenCode quota"): the reason, as one card's stamp says.
             const warning = !provider.empty && provider.note && !provider.note.startsWith('As of');
-            const empty = label(provider.empty || (warning ? provider.note : 'No limits reported yet'),
+            const empty = label(provider.empty || (warning ? provider.note : tr('No limits reported yet')),
                 `isle-usage-empty${warning ? ' warning' : ''}`, {x_expand: true, y_align: Clutter.ActorAlign.CENTER});
             empty.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             return [empty];
@@ -463,7 +464,7 @@ class UsagePage extends Page {
         const single = where === 'single';
         const limit = new St.BoxLayout({...VERTICAL, style_class: 'isle-usage-limit', x_expand: true});
         const line = new St.BoxLayout({style_class: 'isle-usage-line'});
-        const title = label(name, `isle-usage-window${single ? '' : ' small'}`, {x_expand: true});
+        const title = label(tr(name), `isle-usage-window${single ? '' : ' small'}`, {x_expand: true});
         title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         line.add_child(title);
         const reset = resetsAt > 0 && where !== 'row' && where !== 'column'
@@ -489,11 +490,12 @@ function resets(ms, short = false) {
     const minutes = Math.max(0, Math.round((ms - Date.now()) / 60000));
     const days = Math.floor(minutes / 1440);
     const hours = Math.floor((minutes % 1440) / 60);
-    const left = minutes < 1 ? 'soon'
-        : days > 0 ? hours ? `${days}d ${hours}h` : `${days}d`
-            : hours > 0 ? minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`
-                : `${minutes}m`;
-    return short || minutes < 1 ? `${short ? '' : 'resets '}${left}` : `resets in ${left}`;
+    if (minutes < 1)
+        return short ? tr('soon') : tr('resets soon');
+    const left = days > 0 ? hours ? tr`${days}d ${hours}h` : tr`${days}d`
+            : hours > 0 ? minutes % 60 ? tr`${hours}h ${minutes % 60}m` : tr`${hours}h`
+                : tr`${minutes}m`;
+    return short ? left : tr`resets in ${left}`;
 }
 
 /** "Updated 14:32", or "From Codex, 14:32" for numbers as of Codex's last use; on another day, with its name. */
@@ -503,5 +505,5 @@ function updated(ms, fromCodex) {
     const at = GLib.DateTime.new_from_unix_local(Math.floor(ms / 1000));
     const today = GLib.DateTime.new_now_local().format('%F') === at.format('%F');
     const when = today ? Format.timeOfDay(at) : `${at.format('%a')} ${Format.timeOfDay(at)}`;
-    return fromCodex ? `From Codex, ${when}` : `Updated ${when}`;
+    return fromCodex ? tr`From Codex, ${when}` : tr`Updated ${when}`;
 }
