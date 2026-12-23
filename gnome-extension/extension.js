@@ -8,8 +8,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Controller} from './src/controller.js';
+import {LockLevel} from './src/lockLevel.js';
+import {setMotionTime} from './src/motion.js';
 import {holdBanners} from './src/notifications.js';
-import {TAB_KEYS, applyZoom, wantedZoom} from './src/textSize.js';
+import {DISPLAY_KEYS, TAB_KEYS, applyZoom, wantedZoom} from './src/textSize.js';
 import {releaseIconTheme, setIconDir} from './src/widgets.js';
 
 /** The entry point GNOME Shell loads; everything else hangs off the controller. */
@@ -32,6 +34,9 @@ export default class IsleExtension extends Extension {
         // that stays off on the lock screen): the block `disable` let go is taken again before any banner can show.
         if (this._locked)
             holdBanners(true, !this._settings.get_boolean('gnome-banners'));
+        const motion = () => setMotionTime(this._settings.get_int('island-motion-ms'));
+        motion();
+        this._lockLevel = this._locked ? new LockLevel(this._settings) : null;
         this._controller = this._locked ? null : new Controller(this);
         this._sessionId = Main.sessionMode.connect('updated', () => this._syncLock());
         // Text Size, a display or Settings → Size changed what fits: at a new zoom the island is built anew, as
@@ -50,11 +55,13 @@ export default class IsleExtension extends Extension {
             });
         };
         this._resizers = [
+            [this._settings, this._settings.connect('changed::island-motion-ms', motion)],
             [this._desktop, this._desktop.connect('changed::text-scaling-factor', resize)],
             [Main.layoutManager, Main.layoutManager.connect('monitors-changed', resize)],
             [this._settings, this._settings.connect('changed::open-size', resize)],
             // More tabs make the header wider: at a large Text Size it may then fit only smaller.
-            ...TAB_KEYS.map(key => [this._settings, this._settings.connect(`changed::${key}`, resize)]),
+            // And another display may now hold the island, or none but the main one.
+            ...[...TAB_KEYS, ...DISPLAY_KEYS].map(key => [this._settings, this._settings.connect(`changed::${key}`, resize)]),
         ];
     }
 
@@ -69,14 +76,23 @@ export default class IsleExtension extends Extension {
             holdBanners(true);
             this._controller?.destroy();
             this._controller = null;
+            this._lockLevel ??= new LockLevel(this._settings);
         } else {
             // Its notification centre, built a moment later, takes the block over (notifications.js).
             this._controller ??= new Controller(this);
         }
     }
 
+    /** The island takes GNOME's OSDs from here on (a moment after it starts being built, see the controller): the lock
+     * screen's level lets go of them. */
+    releaseLockLevel() {
+        this._lockLevel?.destroy();
+        this._lockLevel = null;
+    }
+
     /** Takes the island down, and takes the stylesheet off after. On the lock screen it stays on (`unlock-dialog`
-     * in metadata.json) only to keep GNOME's banners blocked until the island is back: it shows nothing there. */
+     * in metadata.json) to keep GNOME's banners blocked until the island is back, and to show the volume's and the
+     * brightness's level (lockLevel.js). */
     disable() {
         Main.sessionMode.disconnect(this._sessionId);
         this._resizers.forEach(([source, id]) => source.disconnect(id));
@@ -85,6 +101,7 @@ export default class IsleExtension extends Extension {
         this._rebuild = 0;
         this._controller?.destroy();
         this._controller = null;
+        this.releaseLockLevel();
         holdBanners(false);
         // Turned off for good (not by GNOME at the lock screen, #106): on again, a song playing then is new.
         if (!Main.sessionMode.isLocked)

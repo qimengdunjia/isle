@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+// 计算计时器阶段、轮次和时长。
 
 import {tr} from './i18n.js';
 /** The numbers the Timer page sets, in the order of its rows (isled's config keys), with their limits. */
@@ -19,6 +20,47 @@ export const SWITCHES = [
     {key: 'auto_start_breaks', label: tr('Auto-start breaks')},
     {key: 'auto_start_focus', label: tr('Auto-start focus')},
 ];
+
+/** One tap sets work and break together (minutes), as "More" lists them; any other pair is "Custom". */
+export const PRESETS = [
+    {focus_minutes: 25, short_break_minutes: 5},
+    {focus_minutes: 50, short_break_minutes: 10},
+    {focus_minutes: 90, short_break_minutes: 15},
+];
+
+/** A preset's name: "25 / 5". */
+export function presetName(preset) {
+    return `${preset.focus_minutes} / ${preset.short_break_minutes}`;
+}
+
+/** Which preset `config` holds, by its place in `PRESETS`; -1 for any other pair ("Custom") or none yet. */
+export function presetOf(config) {
+    return PRESETS.findIndex(preset => Object.keys(preset).every(key => config?.[key] === preset[key]));
+}
+
+/** Where the timer is among the work sessions before a long break (isled's State): `total` of them, `done`
+ * finished, and `now` the one it is in or just finished, from 1. `working` while that one is still to finish. */
+export function roundOf(state) {
+    const total = Math.max(1, state?.sessions_before_long_break ?? 4);
+    const done = Math.min(total, Math.max(0, state?.completed_sessions ?? 0));
+    const working = !state || state.phase === 'idle' || state.phase === 'focus';
+    return {total, done, working, now: Math.min(total, working ? done + 1 : Math.max(1, done))};
+}
+
+/** The line under the round: before a session, its lengths; in one, what comes and when this ends (`endsAt`, a
+ * time of day, while it runs). */
+export function roundNote(state, config, endsAt) {
+    const idle = !state || state.phase === 'idle';
+    if (idle) {
+        if (!config)
+            return '';
+        return tr`${config.focus_minutes} min focus · ${config.short_break_minutes} min break`;
+    }
+    const what = state.phase === 'focus'
+        ? config ? tr`${config.short_break_minutes} min break next` : tr('Focus')
+        : state.phase === 'long_break' ? tr('Long break') : tr('Break');
+    return `${what} · ${state.running && endsAt ? tr`ends ${endsAt}` : tr('paused')}`;
+}
 
 /** The minutes typed in `text`, kept to `min`..`max`; null when it holds no number. */
 export function typedMinutes(text, min, max) {

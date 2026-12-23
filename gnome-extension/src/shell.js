@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+// 管理 GNOME 顶栏及系统交互。
 
 import {tr} from './i18n.js';
 import Clutter from 'gi://Clutter';
@@ -12,10 +13,12 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as Signals from 'resource:///org/gnome/shell/misc/signals.js';
 
-import {alongTop, centreRoom} from './barRules.js';
+import {BarBackdrop} from './barBackdrop.js';
+import {alongTop, blendsWithBar, centreRoom} from './barRules.js';
 import {clutterBackend, uiScale} from './compat.js';
 import * as Format from './format.js';
 import {normalized, restyle} from './panelStyle.js';
+import * as Theme from './theme.js';
 import {sendSuperV, watchRecorder} from './shortcutRecorder.js';
 import {watchClock} from './wallClock.js';
 
@@ -23,12 +26,14 @@ import {watchClock} from './wallClock.js';
 // too: Isle edits only its own (panelStyle.js) and puts it back if another extension takes it out.
 /** More changes of the bar's style than this in a second are a fight with another extension. */
 const MAX_RESTYLES_PER_SECOND = 5;
-/** Below this opacity (%) the bar's text needs its shadow to read on the wallpaper. */
-const SHADOW_BELOW = 50;
+/** Below this opacity (%) the bar is see-through: the wallpaper behind decides its text's colour. */
+const SEE_THROUGH_BELOW = 50;
 /** Style class keeping the bar's text white in GNOME's light style too. */
+/** A light bar (Settings) at this opacity (%) or more takes dark text: under it the wallpaper decides, as on glass. */
+const LIGHT_TEXT_FROM = 35;
 const BAR_CLASS = 'isle-panel';
-/** Style class giving the glass bar's text a shadow to read on any wallpaper. */
-const GLASS_BAR_CLASS = 'isle-glass-bar';
+/** Style class turning a see-through bar's text and icons dark, over a light wallpaper (Settings). */
+const LIGHT_BAR_CLASS = 'isle-light-bar';
 /** Style class of the top bar with the closed island inside it (its height stays GNOME's own). */
 const NOTCH_BAR_CLASS = 'isle-notch-bar';
 /** Style class making that bar taller, round a large closed island (Settings → Size). */
@@ -71,19 +76,19 @@ export class TopBar extends Signals.EventEmitter {
         this._clockParentSet = this._dateMenu.container.connect('parent-set', () => this._onClockMoved());
 
         this._settingsChanged = [
-            ...['top-bar-style', 'top-bar-opacity', 'top-bar-color', 'island-theme'].map(key => settings.connect(`changed::${key}`, () => {
+            ...['top-bar-style', 'top-bar-opacity', 'top-bar-color', 'top-bar-tone', 'island-theme'].map(key => settings.connect(`changed::${key}`, () => {
                 this._yielded = false;
-                const blended = this._blended;
                 this._syncWindowWatch(false);
                 this._applyStyle();
                 // Only black all the way changes where the island sits; the shades between just restyle the bar.
-                if (this.blendsIn !== blended)
-                    this.emit('style-changed');
+                this._syncBlend();
             })),
             settings.connect('changed::top-bar-clock', () => this._syncBarClock({again: true})),
             // The 12/24-hour setting reaches it as every clock of Isle's (`refreshClocks`).
             settings.connect('changed::top-bar-clock-shows', () => this._tickBarClock()),
             settings.connect('changed::top-bar-black-with-windows', () => this._syncWindowWatch()),
+            settings.connect('changed::top-bar-dark-text', () => this._syncBackdrop()),
+            settings.connect('changed::standalone-island', () => this._applyStyle()),
             settings.connect('changed::island-in-top-bar', () => this._applyStyle()),
             settings.connect('changed::island-shape', () => this._applyStyle()),
             settings.connect('changed::open-size', () => this._applyStyle()),
@@ -99,9 +104,29 @@ export class TopBar extends Signals.EventEmitter {
         // hangs from the main display's top edge, as on any other display, and the bar is left as that one has it.
         ({atTop: this._atTop, offset: this._offset, height: this._barHeight} = this._readBar());
         this._applyStyle();
+        this._blended = this.blendsIn;
         this._styleChanged = Main.panel.connect('notify::style', () => this._onPanelStyle());
+        // A bar Isle doesn't colour is as black as the theme or another extension makes it (GNOME's own is black, the
+        // overview's see-through). Told before the next frame, not within the restyle that told it.
+        this._blendLater = 0;
+        this._barRestyled = Main.panel.connect('style-changed', () => {
+            if (this._blendLater)
+                return;
+            this._blendLater = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+                this._blendLater = 0;
+                this._syncBlend();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        this._toneOverview = ['showing', 'hidden'].map(signal => Main.overview.connect(signal, () => {
+            if (this._settings.get_string('top-bar-tone') !== 'light')
+                return;
+            this._syncColor();
+            this._syncLight();
+        }));
         this._windowWatch = [];
         this._syncWindowWatch();
+        this._syncBackdrop();
         // GNOME 50 and later drag a maximized window from the bar with any button: after a right click on the bar
         // the window followed the pointer (#27). Only the primary button, as up to GNOME 49; given back on disable.
         this._dragGesture = Main.panel._clickGesture ?? null;
@@ -109,10 +134,17 @@ export class TopBar extends Signals.EventEmitter {
         if (this._dragButtonWas === 0)
             this._dragGesture.required_button = PRIMARY_BUTTON;
 
-        // Laid out anew: its height is the one laid out now.
+        // Laid out anew: its height is the one laid out now. Told before the next frame, not within this layout:
+        // the island takes another size from it, which nothing may while being laid out.
         this._heightChanged = Main.panel.connect('notify::height', () => {
-            this._barHeight = Main.panel.height;
-            this.emit('height-changed');
+            if (this._heightLater)
+                return;
+            this._heightLater = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+                this._heightLater = 0;
+                this._barHeight = Main.panel.height;
+                this.emit('height-changed');
+                return GLib.SOURCE_REMOVE;
+            });
         });
         // Moved, or put elsewhere: its box to the bottom (Just Perfection) or into the overview alone, or the bar
         // itself into another extension's panel (Dash to Panel), which moves it within (its margins).
@@ -318,8 +350,10 @@ export class TopBar extends Signals.EventEmitter {
             this._unwatchWindows();
         }
         this._windowAtBar = wanted && windowReachesBar();
-        if (show)
+        if (show) {
             this._syncColor();
+            this._syncLight();
+        }
     }
 
     /** Lets go of the windows' signals. */
@@ -343,6 +377,30 @@ export class TopBar extends Signals.EventEmitter {
         });
     }
 
+    /** Reads the wallpaper's brightness behind the bar only while Settings turn the bar's text dark on a light
+     * one; the overview's own dark backdrop is behind the bar while it shows. */
+    _syncBackdrop() {
+        const wanted = this._settings.get_boolean('top-bar-dark-text');
+        if (wanted && !this._backdrop) {
+            this._backdrop = new BarBackdrop(() => this._syncLight());
+            this._overviewIds = ['showing', 'hidden'].map(signal => Main.overview.connect(signal, () => this._syncLight()));
+        } else if (!wanted && this._backdrop) {
+            this._backdrop.destroy();
+            this._backdrop = null;
+            this._overviewIds.forEach(id => Main.overview.disconnect(id));
+            this._overviewIds = null;
+        }
+        this._syncLight();
+    }
+
+    /** Dark text and icons on the bar: only a see-through one of Isle's colour over a light wallpaper. */
+    _syncLight() {
+        const clear = !Main.overview.visible && !Main.overview.animationInProgress;
+        const light = this._color !== null && clear && (this._lightTone && this._color >= LIGHT_TEXT_FROM ||
+            Boolean(this._backdrop?.light) && this._color < SEE_THROUGH_BELOW);
+        setStyleClasses(Main.panel, {[LIGHT_BAR_CLASS]: light || clear && this._atTop && Theme.followedPale()});
+    }
+
     /** Recolours the bar only when a window starts or stops reaching it. */
     _showWindowAtBar() {
         const atBar = windowReachesBar();
@@ -350,12 +408,42 @@ export class TopBar extends Signals.EventEmitter {
             return;
         this._windowAtBar = atBar;
         this._syncColor();
+        this._syncLight();
+    }
+
+    /** Whether Settings make the bar light (white at its opacity) rather than black; black beside a window all the
+     * same, if Settings say so. */
+    get _lightTone() {
+        // Nor over the overview, which is dark behind the bar whatever the wallpaper.
+        return this._settings.get_string('top-bar-tone') === 'light' && !this._windowAtBar && !Main.overview.visible;
     }
 
     /** Whether the bar is as black as the island; otherwise the island hangs from the screen's top edge.
-     * A glass island never is, nor one by a bar Isle doesn't colour (its colour isn't known). */
+     * A glass island never is. A bar Isle doesn't colour is as its theme or another extension draws it: GNOME's own
+     * is black, so the open island's shoulders show below it there too, not hidden in it. */
     get blendsIn() {
-        return this.colors && this.opacity >= 100 && this._settings.get_string('island-theme') === 'black';
+        const colors = this.colors;
+        return blendsWithBar({theme: Theme.name(), colors, light: colors && this._lightTone, opacity: this.opacity,
+            background: colors ? null : Main.panel.peek_theme_node()?.get_background_color()});
+    }
+
+    /** Tells the island when the bar starts or stops being as black as it (see `blendsIn`). */
+    _syncBlend() {
+        const blended = this.blendsIn;
+        if (blended === this._blended)
+            return;
+        this._blended = blended;
+        this.emit('style-changed');
+    }
+
+    /** The room kept for the island in the bar's centre (see `reserveWidth`), in stage px; negative until told. */
+    get reserved() {
+        return this._reserved;
+    }
+
+    /** Whether Isle's own clock shows in the bar now. */
+    get barClockShown() {
+        return Boolean(this._barClock?.container.visible);
     }
 
     /** Keeps the top bar's centre clear for the island, `footprint` px wide with its shoulders: GNOME's clock there
@@ -367,6 +455,7 @@ export class TopBar extends Signals.EventEmitter {
         this._reserved = span;
         this._syncReserved();
         this._fitLater();
+        this.emit('reserved-changed');
     }
 
     /** The room kept in the centre: the island's, grown by what the centre's other items (another extension's) put
@@ -465,8 +554,10 @@ export class TopBar extends Signals.EventEmitter {
             this._barClock.destroy();
             this._barClock = null;
         }
-        if (!wanted || this._barClock)
+        if (!wanted || this._barClock) {
+            this._tellClock();
             return;
+        }
         const button = new PanelMenu.Button(0.5, tr('Isle clock'), true);
         button.add_style_class_name('isle-bar-clock');
         button.accessible_name = tr('Calendar');
@@ -503,6 +594,7 @@ export class TopBar extends Signals.EventEmitter {
         Main.panel.addToStatusArea(BAR_CLOCK_ROLE, button, box.get_n_children(), side);
         this._tickBarClock();
         this._fitLater();
+        this._tellClock();
     }
 
     /** Looks at whether the bar's clock fits once the bar is laid out (not while it is being laid out). On idle,
@@ -533,6 +625,15 @@ export class TopBar extends Signals.EventEmitter {
         const fits = others + own <= room;
         if (clock.visible !== fits)
             clock.visible = fits;
+        this._tellClock();
+    }
+
+    /** `clock-changed` as Isle's clock in the bar comes or goes: the island's own gives way to it (Settings). */
+    _tellClock() {
+        if (this.barClockShown === this._clockTold)
+            return;
+        this._clockTold = this.barClockShown;
+        this.emit('clock-changed');
     }
 
     /** The bar's clock as Settings say: "14:05", "Wed 14:05" or "Wed 18 Nov 14:05", 12-hour as the island's. */
@@ -558,28 +659,42 @@ export class TopBar extends Signals.EventEmitter {
         this.emit('calendar-requested', hidden ? null : 'calendar');
     }
 
-    /** Colour and style classes from the settings; remembers `blendsIn` to spot a change. */
+    /** Colour and style classes from the settings. */
     _applyStyle() {
-        this._blended = this.blendsIn;
         this._syncColor();
-        const inBar = this._settings.get_boolean('island-in-top-bar');
-        this._gap = inBar && this._settings.get_boolean('notch-gap') ? GAP_PX : 0;
+        const standalone = this._settings.get_boolean('standalone-island');
+        const inBar = standalone || this._settings.get_boolean('island-in-top-bar');
+        this._gap = inBar && !standalone && this._settings.get_boolean('notch-gap') ? GAP_PX : 0;
         const styled = this._atTop;
         // The bar's height changes with these; `height-changed` re-lays out the island. Its colour left to the theme or
-        // another extension (#63): nor its text's white and shadow, which go with Isle's colours.
+        // another extension (#63): nor its text's white, which goes with Isle's colours.
         const colored = styled && this.colors;
         setStyleClasses(Main.panel, {
             [BAR_CLASS]: colored,
             [NOTCH_BAR_CLASS]: styled && inBar,
             [LARGE_BAR_CLASS]: styled && inBar && this._settings.get_string('open-size') === 'large',
-            [GLASS_BAR_CLASS]: colored && this.opacity < SHADOW_BELOW,
         });
+        this._syncLight();
     }
 
     /** Whether Isle colours the bar (Settings), from glass to black; off, it keeps the colour the theme or another
      * extension gives it. */
     get colors() {
-        return this._settings.get_boolean('top-bar-color');
+        return this._settings.get_boolean('top-bar-color') && Theme.name() !== 'followed';
+    }
+
+    /** The look changed to or from Blur My Shell's (the bar's colour is then its own to give): styled again. */
+    refreshColors() {
+        const followed = Theme.name() === 'followed';
+        if (followed === this._followed) {
+            this._syncLight();
+            return;
+        }
+        this._followed = followed;
+        this._yielded = false;
+        this._syncWindowWatch(false);
+        this._applyStyle();
+        this._syncBlend();
     }
 
     /** The bar's opacity in % as Isle colours it; null off the top, or with its colour left to others (`colors`). */
@@ -614,6 +729,8 @@ export class TopBar extends Signals.EventEmitter {
             return null;
         if (opacity <= 0)
             return 'background-color: transparent';
+        if (this._lightTone)
+            return `background-color: rgba(255, 255, 255, ${opacity / 100})`;
         return opacity >= 100 ? 'background-color: #000000' : `background-color: rgba(0, 0, 0, ${opacity / 100})`;
     }
 
@@ -647,6 +764,10 @@ export class TopBar extends Signals.EventEmitter {
         this._settingsChanged.forEach(id => this._settings.disconnect(id));
         Main.panel.disconnect(this._heightChanged);
         Main.panel.disconnect(this._styleChanged);
+        Main.panel.disconnect(this._barRestyled);
+        if (this._blendLater)
+            global.compositor.get_laters().remove(this._blendLater);
+        this._blendLater = 0;
         this._unwatchWindows();
         this._barMoved.forEach(([source, id]) => source.disconnect(id));
         if (this._holderWatch)
@@ -665,6 +786,9 @@ export class TopBar extends Signals.EventEmitter {
         if (this._centringLater)
             global.compositor.get_laters().remove(this._centringLater);
         this._centringLater = 0;
+        if (this._heightLater)
+            global.compositor.get_laters().remove(this._heightLater);
+        this._heightLater = 0;
         if (this._fitting)
             GLib.source_remove(this._fitting);
         this._fitting = 0;
@@ -680,11 +804,15 @@ export class TopBar extends Signals.EventEmitter {
         this._restoreToggle();
         this._unwatchRecorder();
 
+        this._backdrop?.destroy();
+        this._backdrop = null;
+        this._overviewIds?.forEach(id => Main.overview.disconnect(id));
+        this._toneOverview.forEach(id => Main.overview.disconnect(id));
         // No colour of Isle's: the theme's again.
         this._syncColor(null);
         setStyleClasses(Main.panel, {
             [BAR_CLASS]: false, [NOTCH_BAR_CLASS]: false, [LARGE_BAR_CLASS]: false,
-            [GLASS_BAR_CLASS]: false,
+            [LIGHT_BAR_CLASS]: false,
         });
         this._dateMenu.set_width(-1);
         this._dateMenu.opacity = 255;

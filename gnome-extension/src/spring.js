@@ -4,10 +4,7 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 
-/** The island's size spring: ~3.5% overshoot, peaking at ~0.37 s and at rest by ~0.57 s. */
-export const ISLAND = {stiffness: 155, damping: 18};
-/** Same speed without overshoot, for corner and shoulder radii. */
-export const GENTLE = {stiffness: 155, damping: 25};
+import {GENTLE} from './motion.js';
 
 const MAX_STEP = 1 / 240;
 const MAX_FRAME = 0.25;
@@ -19,16 +16,19 @@ const REST_SPEED = 2;
 /** One animated value pulled toward its target by a damped spring. */
 export class Spring {
     /** Starts at rest on `value`; `config` sets stiffness and damping. */
-    constructor(value, config = ISLAND) {
+    constructor(value, config = GENTLE) {
         this.value = value;
         this.target = value;
         this.velocity = 0;
         this.config = config;
+        this._pace = config.pace;
     }
 
     /** Retargets mid-flight, keeping the current velocity. */
     setTarget(target, config = this.config) {
         this.target = target;
+        if (config !== this.config)
+            this._pace = config.pace;
         this.config = config;
     }
 
@@ -47,6 +47,11 @@ export class Spring {
     /** Advances by `dt` seconds; returns whether the spring is at rest. */
     step(dt) {
         let remaining = Math.min(Math.max(dt, 0), MAX_FRAME);
+        // The speed was changed on the way: it goes on at the new one, or slowed down it would run past its target.
+        if (this.config.pace !== this._pace) {
+            this.velocity *= this.config.pace / this._pace;
+            this._pace = this.config.pace;
+        }
         while (remaining > 0 && !this.settled) {
             const h = Math.min(remaining, MAX_STEP);
             const {stiffness, damping} = this.config;

@@ -101,8 +101,9 @@ impl App {
         let here = unsafe { MonitorFromWindow(self.island.hwnd, MONITOR_DEFAULTTONEAREST) };
         for copy in &mut self.copies {
             let hide = copy.monitor == here || copy.covered;
-            if hide != copy.island.hidden {
-                copy.island.hidden = hide;
+            let turned = hide != copy.island.hidden;
+            if turned {
+                copy.island.set_hidden(hide);
                 unsafe {
                     let _ = ShowWindow(
                         copy.island.hwnd,
@@ -114,6 +115,10 @@ impl App {
                 copy.island.animations = self.island.animations;
                 copy.island
                     .follow(&self.graphics, &self.island, &self.settings);
+                // Back as it is now, not as it was last drawn.
+                if turned {
+                    let _ = copy.island.draw(&self.graphics);
+                }
             }
         }
     }

@@ -10,6 +10,8 @@ use crate::settings::{AutoHide, ClockFormat, Look, Monitor, Settings, Shape, Usa
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
     Island,
+    /// The top bar beside the island.
+    Bar,
     Pages,
     Calendar,
     /// What shows in the island on its own (GNOME Settings' Alerts page).
@@ -19,8 +21,9 @@ pub enum Section {
     About,
 }
 
-pub const SECTIONS: [Section; 7] = [
+pub const SECTIONS: [Section; 8] = [
     Section::Island,
+    Section::Bar,
     Section::Pages,
     Section::Calendar,
     Section::Alerts,
@@ -33,6 +36,7 @@ impl Section {
     pub fn name(self) -> &'static str {
         match self {
             Self::Island => "Island",
+            Self::Bar => "Top Bar",
             Self::Calendar => "Calendar",
             Self::Pages => "Pages",
             Self::Alerts => "Alerts",
@@ -97,10 +101,18 @@ const PERCENTS: [&str; 51] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Look,
-    GlassTint,
     Shape,
     /// The second and third activities in pills of their own (GNOME's `split-pills`; the pill shape only).
     SplitPills,
+    /// The top bar's contents, all of them (also keeps the top for the island when turned on), and each of them.
+    BarShow,
+    BarApp,
+    BarNetwork,
+    BarBattery,
+    BarVolume,
+    BarMicrophone,
+    BarClock,
+    Glass,
     /// The capture button in the open island's header (GNOME's `capture-button`).
     CaptureButton,
     /// The tabs without their names (GNOME's `icon-only-tabs`).
@@ -122,6 +134,8 @@ pub enum Key {
     /// before it opens, tabs turning on hover, hiding itself, its display, alerts over a full-screen app.
     SongTitle,
     HoverDelay,
+    /// How fast the island opens and closes (`motion_ms`).
+    MotionTime,
     HoverTabs,
     AutoHide,
     AutoHideDelay,
@@ -130,6 +144,8 @@ pub enum Key {
     AlertsOverFullscreen,
     RevealInFullscreen,
     TrackPeek,
+    /// Songs' covers, or a music note in their place (GNOME's `album-covers`).
+    AlbumCovers,
     /// A page's shortcut, by the page's name.
     PageShortcut(&'static str),
     CheckUpdates,
@@ -186,6 +202,8 @@ pub enum Key {
     /// Answering Claude Code, and Codex, from the island (`agent-alerts-claude`, `agent-alerts-codex`).
     AgentClaude,
     AgentCodex,
+    /// Codex's permissions asked in the island, or left to Codex (`agent-asks-codex`).
+    AgentAsksCodex,
     /// The assistant (GNOME's Assistant page).
     VoiceAssistant,
     VoiceShortcut,
@@ -626,7 +644,7 @@ fn assistant(settings: &Settings) -> Vec<Group> {
                     subtitle: if installed.is_empty() {
                         "Off until Isle finds an AI: install one of the three below"
                     } else {
-                        "The shortcut and the \u{2726} in the open island. Off: Isle never asks an AI"
+                        "Opens with the shortcut below. Off: Isle never asks an AI"
                     },
                     control: Control::Switch,
                 },
@@ -821,6 +839,33 @@ fn about(settings: &Settings) -> Vec<Group> {
 }
 
 /// What the top bar's row says of its shade (prefs.js's `topBarRow`).
+fn glass_words(light: u8) -> &'static str {
+    match light {
+        0 => "Dark glass",
+        100.. => "Light, clear glass",
+        _ => kept(&format!("{light}% light")),
+    }
+}
+
+/// The open and close speed on its slider, from its fastest (0) to its slowest (100), and back.
+fn motion_level(ms: u32) -> u8 {
+    use crate::motion::{MOTION_LEAST_MS as LEAST, MOTION_MOST_MS as MOST};
+    (f64::from(ms - LEAST) * 100.0 / f64::from(MOST - LEAST)).round() as u8
+}
+
+fn motion_at(level: u8) -> u32 {
+    use crate::motion::{MOTION_LEAST_MS as LEAST, MOTION_MOST_MS as MOST};
+    crate::settings::motion(LEAST + (MOST - LEAST) * u32::from(level.min(100)) / 100)
+}
+
+fn motion_words(ms: u32) -> &'static str {
+    let time = format!("{:.2} s", f64::from(ms) / 1000.0);
+    match ms {
+        crate::motion::MOTION_MS => kept(&format!("{time}, as Isle comes")),
+        _ => kept(&time),
+    }
+}
+
 fn top_bar_words(level: u8) -> &'static str {
     match level {
         0 => "See-through glass",
@@ -833,7 +878,7 @@ fn top_bar_words(level: u8) -> &'static str {
 /// only the alert at the start.
 pub const EVENT_ALERT_MINUTES: [u32; 8] = [0, 1, 2, 5, 10, 15, 30, 60];
 /// Settings → Seconds' choices, in `Seconds`' order (prefs.js's).
-const SECONDS: [&str; 3] = ["As system", "Show", "Hide"];
+const SECONDS: [&str; 3] = ["As Windows", "Show", "Hide"];
 
 const EVENT_ALERT_NAMES: [&str; 8] = [
     "At the start only",
@@ -945,7 +990,74 @@ pub enum Value {
     Shortcut(String),
 }
 
-/// The groups of `section`, as they are with `settings` (glass's tint only while the island is glass).
+/// The Top Bar section: the top bar's contents (shown only in the strip kept for the island, so turning them on
+/// keeps it), each of them while they show.
+fn bar(settings: &Settings) -> Vec<Group> {
+    let mut rows = vec![Row {
+        key: Key::BarShow,
+        title: "Show top bar",
+        subtitle: "The app in front, sound, network, battery, date and time, beside the island",
+        control: Control::Switch,
+    }];
+    if bar_shown(settings) {
+        // The strip's shade, as Island has it beside the choice that keeps the strip.
+        rows.push(Row {
+            key: Key::TopBar,
+            title: "Colour",
+            subtitle: top_bar_words(settings.top_bar_opacity),
+            control: Control::Slider("Glass", "Black"),
+        });
+        let item = |key, title, subtitle| Row {
+            key,
+            title,
+            subtitle,
+            control: Control::Switch,
+        };
+        rows.extend([
+            item(
+                Key::BarApp,
+                "Active app",
+                "At the left: the icon and name of the app in front",
+            ),
+            item(
+                Key::BarMicrophone,
+                "Microphone in use",
+                "While an app uses it; click to see which and to mute it",
+            ),
+            item(
+                Key::BarVolume,
+                "Volume",
+                "Its level or muted; click for a slider and mute, or scroll",
+            ),
+            item(
+                Key::BarNetwork,
+                "Network",
+                "Wi-Fi with its signal, or the cable; click for Wi-Fi and networks",
+            ),
+            item(
+                Key::BarBattery,
+                "Battery",
+                "Only on a PC with a battery; click for its time and Battery saver",
+            ),
+            item(
+                Key::BarClock,
+                "Date and time",
+                "Click to open the island on its Calendar page",
+            ),
+        ]);
+    }
+    vec![Group {
+        title: "Top bar",
+        rows,
+    }]
+}
+
+/// Whether the top bar shows what it has: asked for, in the strip kept for the island.
+pub fn bar_shown(settings: &Settings) -> bool {
+    settings.reserve_top && settings.top_bar
+}
+
+/// The groups of `section`, as they are with `settings`.
 pub fn groups(section: Section, settings: &Settings) -> Vec<Group> {
     let mut groups = listed(section, settings);
     // The clipboard's groups after the Pages' shortcuts.
@@ -962,15 +1074,16 @@ fn listed(section: Section, settings: &Settings) -> Vec<Group> {
             let mut look = vec![Row {
                 key: Key::Look,
                 title: "Island",
-                subtitle: "Black, or glass that shows what is behind it, blurred",
+                subtitle: "Black, or glass: blurred see-through on Windows 11 with a graphics card, else tinted",
                 control: Control::Picker(&["Black", "Glass"], Tiles::Look),
             }];
+            // Glass from dark to light.
             if settings.look == Look::Glass {
                 look.push(Row {
-                    key: Key::GlassTint,
+                    key: Key::Glass,
                     title: "Glass",
-                    subtitle: "From clear glass to dark smoked glass",
-                    control: Control::Slider("Clear", "Dark"),
+                    subtitle: glass_words(settings.glass_light),
+                    control: Control::Slider("Dark", "Light"),
                 });
             }
             look.push(Row {
@@ -1023,9 +1136,15 @@ fn listed(section: Section, settings: &Settings) -> Vec<Group> {
                 control: Control::Switch,
             });
             behaviour.push(Row {
+                key: Key::MotionTime,
+                title: "Open and close speed",
+                subtitle: motion_words(settings.motion_ms),
+                control: Control::Slider("Snappy", "Slow"),
+            });
+            behaviour.push(Row {
                 key: Key::ReserveTop,
                 title: "Windows and the island",
-                subtitle: "Its own space: windows stay below the island, as below a notch",
+                subtitle: "Over windows, or in its own space at the top that windows stop below",
                 control: Control::Picker(&["Over windows", "Its own space"], Tiles::Space),
             });
             // Only while there is a strip to shade, right below the choice that keeps it.
@@ -1112,7 +1231,7 @@ fn listed(section: Section, settings: &Settings) -> Vec<Group> {
             clock.push(Row {
                 key: Key::IslandClock,
                 title: "Clock in the island",
-                subtitle: "Off: a plain dark island; the open island still shows the time",
+                subtitle: "The time on the closed island; off, the open island still shows it",
                 control: Control::Switch,
             });
             if settings.island_clock {
@@ -1167,6 +1286,7 @@ fn listed(section: Section, settings: &Settings) -> Vec<Group> {
                 },
             ]
         }
+        Section::Bar => bar(settings),
         Section::Calendar => {
             // GNOME's Alerts → Calendar and Timer, and Pages → World Clocks; the minutes only while alerts are on.
             let mut alerts = vec![Row {
@@ -1265,7 +1385,7 @@ fn listed(section: Section, settings: &Settings) -> Vec<Group> {
         Section::Alerts => {
             // Only the AIs found on this computer; none, and the group is not there at all (prefs.js's AI Agents).
             let notes = notes();
-            let agents: Vec<Row> = crate::agents::Agent::ALL
+            let mut agents: Vec<Row> = crate::agents::Agent::ALL
                 .into_iter()
                 .zip(notes.agents_found)
                 .zip(notes.agents_refused)
@@ -1284,6 +1404,20 @@ fn listed(section: Section, settings: &Settings) -> Vec<Group> {
                     }
                 })
                 .collect();
+            // Right below Codex's own, while it is on.
+            if settings.agent_alerts_codex
+                && let Some(at) = agents.iter().position(|row| row.key == Key::AgentCodex)
+            {
+                agents.insert(
+                    at + 1,
+                    Row {
+                        key: Key::AgentAsksCodex,
+                        title: "Codex permission cards",
+                        subtitle: "Allow or deny from the island; off, Codex asks or approves by itself",
+                        control: Control::Switch,
+                    },
+                );
+            }
             let mut calls = vec![Row {
                 key: Key::CallActivity,
                 title: "Calls in the island",
@@ -1307,6 +1441,12 @@ fn listed(section: Section, settings: &Settings) -> Vec<Group> {
                 subtitle: "Briefly show the new song when the track changes",
                 control: Control::Switch,
             }];
+            music.push(Row {
+                key: Key::AlbumCovers,
+                title: "Album covers",
+                subtitle: "Off, a music note in their place",
+                control: Control::Switch,
+            });
             music.push(Row {
                 key: Key::Lyrics,
                 title: "Lyrics",
@@ -1702,9 +1842,16 @@ fn usage_place(settings: &Settings, plan: Plan) -> usize {
 pub fn value(key: Key, settings: &Settings, starts_with_windows: bool) -> Value {
     match key {
         Key::Look => Value::Chosen(usize::from(settings.look == Look::Glass)),
-        Key::GlassTint => Value::Level(settings.glass_tint.min(100)),
         Key::Shape => Value::Chosen(usize::from(settings.shape == Shape::Pill)),
         Key::SplitPills => Value::On(settings.split_pills),
+        Key::BarShow => Value::On(bar_shown(settings)),
+        Key::BarApp => Value::On(settings.bar_app),
+        Key::BarNetwork => Value::On(settings.bar_network),
+        Key::BarBattery => Value::On(settings.bar_battery),
+        Key::BarVolume => Value::On(settings.bar_volume),
+        Key::BarMicrophone => Value::On(settings.bar_microphone),
+        Key::BarClock => Value::On(settings.bar_clock),
+        Key::Glass => Value::Level(settings.glass_light),
         Key::CaptureButton => Value::On(settings.capture_button),
         Key::IconOnlyTabs => Value::On(settings.icon_only_tabs),
         Key::ClockFormat => Value::Chosen(match settings.clock_format {
@@ -1726,6 +1873,7 @@ pub fn value(key: Key, settings: &Settings, starts_with_windows: bool) -> Value 
         Key::SongTitle => Value::On(settings.song_title),
         Key::HoverDelay => Value::Chosen(nearest(&HOVER_DELAYS, settings.hover_delay_ms)),
         Key::HoverTabs => Value::On(settings.hover_tabs),
+        Key::MotionTime => Value::Level(motion_level(settings.motion_ms)),
         Key::AutoHide => Value::Chosen(match settings.auto_hide {
             AutoHide::Off => 0,
             AutoHide::Always => 1,
@@ -1744,6 +1892,7 @@ pub fn value(key: Key, settings: &Settings, starts_with_windows: bool) -> Value 
         Key::AlertsOverFullscreen => Value::On(settings.alerts_over_fullscreen),
         Key::RevealInFullscreen => Value::On(settings.reveal_in_fullscreen),
         Key::TrackPeek => Value::On(settings.new_song_alert),
+        Key::AlbumCovers => Value::On(settings.album_covers),
         Key::PageShortcut(page) => {
             Value::Shortcut(settings.shortcuts.get(page).cloned().unwrap_or_default())
         }
@@ -1809,6 +1958,7 @@ pub fn value(key: Key, settings: &Settings, starts_with_windows: bool) -> Value 
         Key::ClipboardHistory => Value::On(settings.clipboard_history),
         Key::AgentClaude => Value::On(settings.agent_alerts_claude),
         Key::AgentCodex => Value::On(settings.agent_alerts_codex),
+        Key::AgentAsksCodex => Value::On(settings.agent_asks_codex),
         // Off while no AI is found, whatever is kept: on by itself once one is installed.
         Key::VoiceAssistant => Value::On(settings.voice_assistant && !installed_ids().is_empty()),
         Key::VoiceShortcut => Value::Shortcut(settings.voice_shortcut.clone()),
@@ -1859,13 +2009,24 @@ pub fn set(settings: &Settings, key: Key, value: Value) -> Settings {
             }
         }
         (Key::Look, Value::Chosen(i)) => next.look = if i == 1 { Look::Glass } else { Look::Black },
-        (Key::GlassTint, Value::Level(level)) => next.glass_tint = level.min(100),
         (Key::CaptureButton, Value::On(on)) => next.capture_button = on,
         (Key::IconOnlyTabs, Value::On(on)) => next.icon_only_tabs = on,
         (Key::Shape, Value::Chosen(i)) => {
             next.shape = if i == 1 { Shape::Pill } else { Shape::Notch }
         }
         (Key::SplitPills, Value::On(on)) => next.split_pills = on,
+        (Key::BarShow, Value::On(on)) => {
+            next.top_bar = on;
+            // Its space comes and goes with it: turned off, no empty strip is left at the top.
+            next.reserve_top = on;
+        }
+        (Key::BarApp, Value::On(on)) => next.bar_app = on,
+        (Key::BarNetwork, Value::On(on)) => next.bar_network = on,
+        (Key::BarBattery, Value::On(on)) => next.bar_battery = on,
+        (Key::BarVolume, Value::On(on)) => next.bar_volume = on,
+        (Key::BarMicrophone, Value::On(on)) => next.bar_microphone = on,
+        (Key::BarClock, Value::On(on)) => next.bar_clock = on,
+        (Key::Glass, Value::Level(level)) => next.glass_light = crate::settings::top_bar(level),
         (Key::ClockFormat, Value::Chosen(i)) => {
             next.clock_format = [
                 ClockFormat::Windows,
@@ -1889,6 +2050,7 @@ pub fn set(settings: &Settings, key: Key, value: Value) -> Settings {
             next.hover_delay_ms = HOVER_DELAYS[i.min(HOVER_DELAYS.len() - 1)]
         }
         (Key::HoverTabs, Value::On(on)) => next.hover_tabs = on,
+        (Key::MotionTime, Value::Level(level)) => next.motion_ms = motion_at(level),
         (Key::AutoHide, Value::Chosen(i)) => {
             next.auto_hide = [AutoHide::Off, AutoHide::Always, AutoHide::Windows][i.min(2)]
         }
@@ -1905,6 +2067,7 @@ pub fn set(settings: &Settings, key: Key, value: Value) -> Settings {
         (Key::AlertsOverFullscreen, Value::On(on)) => next.alerts_over_fullscreen = on,
         (Key::RevealInFullscreen, Value::On(on)) => next.reveal_in_fullscreen = on,
         (Key::TrackPeek, Value::On(on)) => next.new_song_alert = on,
+        (Key::AlbumCovers, Value::On(on)) => next.album_covers = on,
         (Key::PageShortcut(page), Value::Shortcut(text)) => {
             if text.is_empty() {
                 next.shortcuts.remove(page);
@@ -1977,6 +2140,7 @@ pub fn set(settings: &Settings, key: Key, value: Value) -> Settings {
         (Key::ClipboardHistory, Value::On(on)) => next.clipboard_history = on,
         (Key::AgentClaude, Value::On(on)) => next.agent_alerts_claude = on,
         (Key::AgentCodex, Value::On(on)) => next.agent_alerts_codex = on,
+        (Key::AgentAsksCodex, Value::On(on)) => next.agent_asks_codex = on,
         // With no AI found it stays off, and what is kept stays as it was.
         (Key::VoiceAssistant, Value::On(on)) => {
             if !installed_ids().is_empty() {
@@ -2100,6 +2264,8 @@ mod tests {
             keys,
             [Key::Look, Key::Shape, Key::CaptureButton, Key::IconOnlyTabs]
         );
+        assert_eq!(value(Key::AlbumCovers, &settings, false), Value::On(true));
+        assert!(!set(&settings, Key::AlbumCovers, Value::On(false)).album_covers);
         let row = &look.rows[keys.len() - 1];
         assert_eq!(
             (row.title, row.subtitle),
@@ -2233,6 +2399,10 @@ mod tests {
                         }
                         Control::Choice(names) | Control::Picker(names, _) => {
                             (0..names.len()).map(Value::Chosen).collect()
+                        }
+                        // Its steps are not the others' (tested on its own).
+                        Control::Slider(..) if row.key == Key::MotionTime => {
+                            vec![Value::Level(0), Value::Level(100)]
                         }
                         Control::Slider(..) => {
                             vec![Value::Level(0), Value::Level(55), Value::Level(100)]
@@ -2405,6 +2575,22 @@ mod tests {
             row(Section::About, Key::BugReport).control,
             Control::Button("Open GitHub")
         );
+        // Codex's cards have a switch right below its own, while that is on.
+        note(|notes| notes.agents_found = [false, true]);
+        let agents = |codex| {
+            let settings = Settings {
+                agent_alerts_codex: codex,
+                ..Settings::default()
+            };
+            groups(Section::Alerts, &settings)
+                .into_iter()
+                .flat_map(|group| group.rows)
+                .map(|row| row.key)
+                .filter(|key| matches!(key, Key::AgentCodex | Key::AgentAsksCodex))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(agents(true), [Key::AgentCodex, Key::AgentAsksCodex]);
+        assert_eq!(agents(false), [Key::AgentCodex]);
         // The AIs found here have their rows, whatever the settings say; why a hook couldn't go in, in its own.
         let refused =
             "Claude Code\u{2019}s settings file has a mistake. Isle connects once it is fixed.";
@@ -2419,6 +2605,22 @@ mod tests {
                 .flat_map(|group| group.rows)
                 .all(|row| row.key != Key::AgentCodex)
         );
+    }
+
+    #[test]
+    fn the_speed_s_slider_goes_from_snappy_to_slow_a_step_a_key() {
+        let at = |level| set(&Settings::default(), Key::MotionTime, Value::Level(level));
+        assert_eq!((at(0).motion_ms, at(100).motion_ms), (250, 1000));
+        assert_eq!(motion_words(550), "0.55 s, as Isle comes");
+        assert_eq!(motion_words(1000), "1.00 s");
+        let step = crate::motion::MOTION_STEP_MS;
+        for ms in (250..=1000).step_by(step as usize) {
+            let level = motion_level(ms);
+            assert_eq!(motion_at(level), ms);
+            // The arrow keys move a slider by 5 (`SLIDER_STEP`).
+            assert_eq!(motion_at((level + 5).min(100)), (ms + step).min(1000));
+            assert_eq!(motion_at(level.saturating_sub(5)), (ms - step).max(250));
+        }
     }
 
     #[test]
@@ -2609,23 +2811,52 @@ mod tests {
     }
 
     #[test]
-    fn the_glass_slider_only_with_glass() {
-        let black = Settings::default();
-        let rows = |s: &Settings| {
-            groups(Section::Island, s)
+    fn the_top_bar_shows_in_its_own_space_and_asks_for_it() {
+        let keys = |s: &Settings| {
+            groups(Section::Bar, s)
                 .into_iter()
                 .flat_map(|g| g.rows)
                 .map(|r| r.key)
                 .collect::<Vec<_>>()
         };
-        assert!(!rows(&black).contains(&Key::GlassTint));
-        assert!(
-            rows(&Settings {
-                look: Look::Glass,
-                ..black
-            })
-            .contains(&Key::GlassTint)
+        // Without the strip there is nothing to show in: off, and only its switch.
+        let plain = Settings {
+            reserve_top: false,
+            ..Settings::default()
+        };
+        assert_eq!(value(Key::BarShow, &plain, false), Value::On(false));
+        assert_eq!(keys(&plain), [Key::BarShow]);
+        // On as Isle comes, in its own space.
+        assert_eq!(
+            set(&plain, Key::BarShow, Value::On(true)),
+            Settings::default()
         );
+        // Turned on, the strip is kept with it, and each part has its switch.
+        let on = set(&plain, Key::BarShow, Value::On(true));
+        assert!(on.reserve_top && on.top_bar);
+        assert_eq!(
+            keys(&on),
+            [
+                Key::BarShow,
+                Key::TopBar,
+                Key::BarApp,
+                Key::BarMicrophone,
+                Key::BarVolume,
+                Key::BarNetwork,
+                Key::BarBattery,
+                Key::BarClock,
+            ]
+        );
+        // Turned off, its space goes with it; kept apart from it by Island's own choice.
+        let off = set(&on, Key::BarShow, Value::On(false));
+        assert!(!off.reserve_top && !off.top_bar);
+        let strip = set(&off, Key::ReserveTop, Value::Chosen(1));
+        assert!(strip.reserve_top && !strip.top_bar);
+        assert!(!set(&on, Key::BarClock, Value::On(false)).bar_clock);
+        // The sound's two each have their switch, on as the bar comes.
+        assert_eq!(value(Key::BarVolume, &on, false), Value::On(true));
+        assert!(!set(&on, Key::BarVolume, Value::On(false)).bar_volume);
+        assert!(!set(&on, Key::BarMicrophone, Value::On(false)).bar_microphone);
     }
 
     #[test]
