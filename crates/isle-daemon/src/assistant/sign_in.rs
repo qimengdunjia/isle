@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+//! 管理用户目录与 Isle 隔离目录之间的登录文件链接和凭据同步。
 
 use std::fs;
 use std::io::Write;
@@ -16,6 +17,11 @@ pub fn share(real: &Path, linked: &Path) {
             real.display()
         );
     }
+    link(real, linked);
+}
+
+/// 将隔离目录中的 linked 指向用户文件 real，源文件消失时移除链接，不向用户目录回写。
+pub(super) fn link(real: &Path, linked: &Path) {
     // The user signed out (or never signed in): so is Isle's copy, never the other way round.
     if !real.exists() {
         if fs::symlink_metadata(linked).is_ok() {

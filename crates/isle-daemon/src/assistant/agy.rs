@@ -51,28 +51,22 @@ const PER_CONVERSATION: &[&str] = &[
     "implicit",
 ];
 
-/// Where agy keeps its sign-in, under its home: before agy 1.4, and since (beside the system keyring).
-pub const LOGIN: &str = ".gemini/antigravity-cli/antigravity-oauth-token";
-const STANDALONE_LOGIN: &str = ".gemini/jetski-standalone-oauth-token";
+/// agy 通过这个标记启用系统密钥环中的统一会话，文件本身可以为空。
+const SESSION: &str = ".gemini/antigravity-unified-session";
 
-/// Whether the user signed in to agy in `home`, as either version keeps it.
-pub fn signed_in_at(home: &Path) -> bool {
-    [LOGIN, STANDALONE_LOGIN]
-        .iter()
-        .any(|login| home.join(login).exists())
+/// 检查用户目录 home 的会话标记和密钥环登录项是否同时存在。
+fn signed_in_at(home: &Path, in_keyring: bool) -> bool {
+    in_keyring && home.join(SESSION).is_file()
 }
 
-/// Links Isle's agy home to the user's agy sign-in, so signing in once (in `user`'s home) is enough
-/// (see sign_in.rs).
+/// 将用户目录 user 中的统一会话标记链接到隔离目录 isle，凭据由 agy 自行读取。
 fn link_login(user: &Path, isle: &Path) {
-    for login in [LOGIN, STANDALONE_LOGIN] {
-        super::sign_in::share(&user.join(login), &isle.join(login));
-    }
+    super::sign_in::link(&user.join(SESSION), &isle.join(SESSION));
 }
 
-/// Whether the user signed in to agy: in the keyring (agy 1.5 and later), or in a file in their own home.
+/// 返回当前用户的 agy 是否已通过统一会话登录。
 pub fn signed_in() -> bool {
-    super::keyring::agy() || dirs::home_dir().is_some_and(|home| signed_in_at(&home))
+    dirs::home_dir().is_some_and(|home| signed_in_at(&home, super::keyring::agy()))
 }
 
 // Antigravity's plan usage (Settings → AI Usage → Antigravity, off by default), after @naufalgholib's work (#32).
@@ -102,16 +96,10 @@ static USAGE_SUPPORT: std::sync::LazyLock<Mutex<Option<UsageCheck>>> =
 
 /// 在 Isle 的隔离目录中调用 program，返回当前账号的额度 JSON 或读取错误。
 pub async fn usage(program: &Path) -> Result<Value, UsageError> {
-    let user = dirs::home_dir();
-    if let Some(user) = &user {
-        link_login(user, &home());
+    if let Some(user) = dirs::home_dir() {
+        link_login(&user, &home());
     }
-    let read = usage_in(program, &home()).await;
-    // It may have renewed its sign-in meanwhile: the user's own agy gets it (see sign_in.rs).
-    if let Some(user) = &user {
-        link_login(user, &home());
-    }
-    read
+    usage_in(program, &home()).await
 }
 
 /// `usage`, with agy's home at `home`.
@@ -274,9 +262,8 @@ fn model_in(settings: &str) -> Option<String> {
 /// agy here, and asking nothing of the AI.
 pub async fn models(program: &Path) -> anyhow::Result<String> {
     use tokio::io::AsyncReadExt;
-    let user = dirs::home_dir();
-    if let Some(user) = &user {
-        link_login(user, &home());
+    if let Some(user) = dirs::home_dir() {
+        link_login(&user, &home());
     }
     std::fs::create_dir_all(home())?;
     let mut command = Command::new(program);
@@ -301,10 +288,6 @@ pub async fn models(program: &Path) -> anyhow::Result<String> {
     );
     read?;
     let status = child.wait().await?;
-    // It may have renewed its sign-in meanwhile: the user's own agy gets it (see sign_in.rs).
-    if let Some(user) = &user {
-        link_login(user, &home());
-    }
     anyhow::ensure!(status.success(), "agy models failed: {}", stderr.trim());
     Ok(stdout)
 }
@@ -386,15 +369,6 @@ fn remove(path: &PathBuf) {
 
 /// Lines of agy's stderr kept to explain a failure (it prints sign-in problems there).
 const STDERR_LINES: usize = 20;
-
-impl Drop for Agy {
-    // Quitting, agy may have renewed its sign-in: the user's own agy gets it (see sign_in.rs).
-    fn drop(&mut self) {
-        if let Some(user) = dirs::home_dir() {
-            link_login(&user, &home());
-        }
-    }
-}
 
 /// A running agy for one voice session, read a turn at a time.
 pub struct Agy {
@@ -565,23 +539,18 @@ fn parse_result(result: &Value) -> anyhow::Result<Answer> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
 
     #[test]
-    fn either_versions_sign_in_counts() {
-        // Its own folder: the tests run at once, and another removes its own when done.
+    fn unified_login_requires_both_marker_and_keyring() {
         let home = std::env::temp_dir().join(format!("isle-agy-signed-in-{}", std::process::id()));
-        std::fs::create_dir_all(home.join(".gemini/antigravity-cli")).unwrap();
-        assert!(!signed_in_at(&home));
-        // agy 1.4 and later.
-        std::fs::write(home.join(STANDALONE_LOGIN), "token").unwrap();
-        assert!(signed_in_at(&home));
-        std::fs::remove_file(home.join(STANDALONE_LOGIN)).unwrap();
-        // Before.
-        std::fs::write(home.join(LOGIN), "token").unwrap();
-        assert!(signed_in_at(&home));
+        std::fs::create_dir_all(home.join(".gemini")).unwrap();
+        assert!(!signed_in_at(&home, true));
+        std::fs::write(home.join(SESSION), "").unwrap();
+        assert!(!signed_in_at(&home, false));
+        assert!(signed_in_at(&home, true));
         std::fs::remove_dir_all(&home).unwrap();
     }
-    use super::*;
 
     #[test]
     fn tells_why_reading_usage_failed() {
@@ -762,32 +731,18 @@ echo '{"status":"SUCCESS","command":{"name":"usage"}}'
     }
 
     #[test]
-    fn shares_the_users_sign_in() {
+    fn shares_only_the_unified_session_marker() {
         let root = std::env::temp_dir().join(format!("isle-agy-login-{}", std::process::id()));
         let (user, isle) = (root.join("user"), root.join("isle"));
-        std::fs::create_dir_all(user.join(LOGIN).parent().unwrap()).unwrap();
-        // Not signed in yet: nothing to link.
+        std::fs::create_dir_all(user.join(".gemini")).unwrap();
+        let marker = user.join(SESSION);
+        let linked = isle.join(SESSION);
+        std::fs::write(&marker, "").unwrap();
         link_login(&user, &isle);
-        assert!(!isle.join(LOGIN).exists());
-        std::fs::write(user.join(LOGIN), "token").unwrap();
+        assert_eq!(std::fs::read_link(&linked).unwrap(), marker);
+        std::fs::remove_file(&marker).unwrap();
         link_login(&user, &isle);
-        assert_eq!(std::fs::read_to_string(isle.join(LOGIN)).unwrap(), "token");
-        // agy replaced the link with a copy older than the user's: linked again.
-        std::fs::remove_file(isle.join(LOGIN)).unwrap();
-        std::fs::write(isle.join(LOGIN), "stale").unwrap();
-        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
-        std::fs::File::options()
-            .write(true)
-            .open(isle.join(LOGIN))
-            .unwrap()
-            .set_modified(old)
-            .unwrap();
-        link_login(&user, &isle);
-        assert_eq!(
-            std::fs::read_link(isle.join(LOGIN)).unwrap(),
-            user.join(LOGIN)
-        );
-        assert_eq!(std::fs::read_to_string(user.join(LOGIN)).unwrap(), "token");
+        assert!(!linked.is_symlink());
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -1986,18 +1986,15 @@ function grokHome() {
     return GLib.getenv('GROK_HOME') || GLib.build_filenamev([GLib.get_home_dir(), '.grok']);
 }
 
-/** Whether AI `id` has a sign-in, checked as isled does (brain.rs `signed_in`). */
-/** Whether the user signed in to agy, as isled tells (assistant/agy.rs, keyring.rs): a file before agy 1.5 (before
- * 1.4, and since), the desktop's keyring from 1.5 on. Only whether its item is there is asked, never its secret. */
+/** 返回 agy 统一会话标记和密钥环登录项是否同时存在，与守护进程保持一致。 */
 function agySignedIn() {
-    const home = GLib.get_home_dir();
-    if (['.gemini/antigravity-cli/antigravity-oauth-token', '.gemini/jetski-standalone-oauth-token']
-        .some(login => GLib.file_test(GLib.build_filenamev([home, login]), GLib.FileTest.EXISTS)))
-        return true;
+    const marker = GLib.build_filenamev([GLib.get_home_dir(), '.gemini', 'antigravity-unified-session']);
+    if (!GLib.file_test(marker, GLib.FileTest.IS_REGULAR))
+        return false;
     try {
         const [unlocked, locked] = Gio.DBus.session.call_sync('org.freedesktop.secrets', '/org/freedesktop/secrets',
             'org.freedesktop.Secret.Service', 'SearchItems',
-            new GLib.Variant('(a{ss})', [{service: 'gemini', username: 'antigravity'}]),
+            new GLib.Variant('(a{ss})', [{service: 'gemini', username: 'antigravity-unified'}]),
             new GLib.VariantType('(aoao)'), Gio.DBusCallFlags.NONE, 2000, null).deepUnpack();
         return unlocked.length + locked.length > 0;
     } catch {
@@ -2006,6 +2003,7 @@ function agySignedIn() {
     }
 }
 
+/** 根据提供方 id 返回对应的 AI 是否已登录。 */
 function signedIn(id) {
     const exists = (...parts) => GLib.file_test(GLib.build_filenamev(parts), GLib.FileTest.EXISTS);
     const env = name => Boolean(GLib.getenv(name));

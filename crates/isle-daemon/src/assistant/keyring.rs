@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
+//! 监听桌面密钥环中 Antigravity 统一登录项的变化，只查询条目是否存在。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// agy's item: as agy 1.5 stores it.
-const AGY: [(&str, &str); 2] = [("service", "gemini"), ("username", "antigravity")];
+/// agy 统一登录项的密钥环查询属性。
+const AGY: [(&str, &str); 2] = [("service", "gemini"), ("username", "antigravity-unified")];
 
-/// Whether the keyring held it, as last asked (`watch`, `refresh`).
+/// 最近一次刷新或监听时检测到的统一登录状态。
 static AGY_IN: AtomicBool = AtomicBool::new(false);
 
 #[zbus::proxy(
@@ -26,7 +27,7 @@ trait Secrets {
     )>;
 }
 
-/// Whether agy's sign-in is in the keyring.
+/// 返回密钥环中是否存在 agy 的统一登录项。
 pub fn agy() -> bool {
     AGY_IN.load(Ordering::Relaxed)
 }
@@ -181,10 +182,18 @@ mod tests {
         settles().await;
         assert!(!agy(), "an empty keyring holds no sign-in");
 
-        // agy signs in: its item comes, and the collection says so.
+        // 旧登录项不能让新版 agy 通过登录检查。
         items.lock().unwrap().push(item_of(&[
             ("service", "gemini"),
             ("username", "antigravity"),
+        ]));
+        ask(&keyring).await;
+        assert!(!agy());
+
+        // agy signs in: its item comes, and the collection says so.
+        items.lock().unwrap().push(item_of(&[
+            ("service", "gemini"),
+            ("username", "antigravity-unified"),
             ("xdg:schema", "org.freedesktop.Secret.Generic"),
         ]));
         let item =
